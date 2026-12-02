@@ -154,7 +154,7 @@ jobs:
             runner: windows-2022
             inputd: false
           - name: macOS
-            runner: macos-14
+            runner: macos-15
             inputd: false
     steps:
       - name: Checkout repository
