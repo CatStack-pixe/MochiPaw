@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="..\OverlayProtocol.cs" Link="Linked\OverlayProtocol.cs" />
+    <Compile Include="..\OverlayPresentation.cs" Link="Linked\OverlayPresentation.cs" />
   </ItemGroup>
 
   <ItemGroup>

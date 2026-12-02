@@ -30,6 +30,17 @@ three packaged model folders are selected by the current model's mode. Custom
 imported model files are not currently streamed into the separately packaged
 widget.
 
+## Standalone preview
+
+The widget also works without the desktop app. When MochiPaw desktop has not
+enabled the Game Bar overlay, the widget renders a bundled pet (`standard`
+unless the desktop app last selected another mode) with its motion and
+expression controls whenever Game Bar shows it, and the status
+reads `Preview · start MochiPaw desktop to follow games`. Once the desktop app
+enables the overlay, the widget switches to following the selected game: it
+renders only while that game is in the foreground and uses the configured model
+and FPS cap. Rendering always pauses while Game Bar hides the widget.
+
 FPS and backend selection are configured in MochiPaw preferences. The widget's
 input behavior is controlled by Game Bar's own pin/click-through UI; the
 desktop pet's pass-through setting does not override Game Bar's input mode.
@@ -57,6 +68,40 @@ produce the `.appx` package under `windows/gamebar-widget/GameBar/Packages/`.
 Generated web assets, bridge binaries, and package outputs are ignored by Git.
 To use a specific Visual Studio installation, set `MSBUILD_EXE` to its
 `MSBuild.exe` path.
+
+## Microsoft Store upload
+
+```text
+pnpm package:gamebar-widget:store
+```
+
+This produces a `.msixupload` under
+`windows/gamebar-widget/GameBar/StorePackages/` for Partner Center. Store
+packages are unsigned; the Store signs them after certification. The build
+uses the reserved Partner Center identity from these environment variables,
+which are listed on the product's **Product identity** page:
+
+| Variable                               | Partner Center field                    |
+| -------------------------------------- | --------------------------------------- |
+| `GAMEBAR_STORE_IDENTITY_NAME`          | Package/Identity/Name                   |
+| `GAMEBAR_STORE_PUBLISHER`              | Package/Identity/Publisher (`CN=…`)     |
+| `GAMEBAR_STORE_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+| `GAMEBAR_STORE_DISPLAY_NAME`           | Optional reserved product name          |
+
+The identity is applied to `Package.appxmanifest` only for that build and the
+file is restored afterwards, so the sideload package keeps `CN=CatStack`.
+CI reads the same names from the repository's Actions **variables** and uploads
+the result as the `gamebar-widget-store-upload-<sha>` artifact, so a machine
+without the UWP workload can still produce a submittable package.
+Without these variables the Store build still runs, but Partner Center rejects
+the upload because the identity does not match. Store versions must end in
+`.0`; bump `Version` in `Package.appxmanifest` before each submission.
+
+The package also contains `Web/legal/LICENSE.txt` and `Web/legal/NOTICE.md`,
+because the bundled models and parts of the widget are MIT-licensed BongoCat
+material. Store listing text and the review notes are in
+[`store/listing.md`](store/listing.md), and the privacy policy is in
+[`store/privacy-policy.md`](store/privacy-policy.md).
 
 ## Validation status
 
