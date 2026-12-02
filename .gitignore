@@ -18,6 +18,7 @@ dist-ssr
 /windows/gamebar-widget/Tests/TestResults
 /windows/gamebar-widget/GameBar/Bridge
 /windows/gamebar-widget/GameBar/Packages
+/windows/gamebar-widget/GameBar/StorePackages
 /windows/gamebar-widget/_sdk_probe
 *.local
 target

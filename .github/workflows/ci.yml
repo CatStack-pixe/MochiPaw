@@ -139,6 +139,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build Microsoft Store upload package
+        # Repository variables (not secrets) holding the Partner Center product identity.
+        # While they are unset, the build still runs with the manifest identity.
+        env:
+          GAMEBAR_STORE_IDENTITY_NAME: ${{ vars.GAMEBAR_STORE_IDENTITY_NAME }}
+          GAMEBAR_STORE_PUBLISHER: ${{ vars.GAMEBAR_STORE_PUBLISHER }}
+          GAMEBAR_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.GAMEBAR_STORE_PUBLISHER_DISPLAY_NAME }}
+          GAMEBAR_STORE_DISPLAY_NAME: ${{ vars.GAMEBAR_STORE_DISPLAY_NAME }}
+        run: node scripts/packageGameBarWidget.mjs --store
+
+      - name: Upload Microsoft Store upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamebar-widget-store-upload-${{ github.sha }}
+          path: |
+            windows/gamebar-widget/GameBar/StorePackages/**/*.msixupload
+            windows/gamebar-widget/GameBar/StorePackages/**/*.appxupload
+          if-no-files-found: error
+          retention-days: 14
+
   rust:
     name: Rust (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
