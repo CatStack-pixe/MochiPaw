@@ -204,10 +204,20 @@ namespace MochiPaw.GameBarWidget
             ApplyOverlayState();
         }
 
+        private bool IsWidgetVisible()
+        {
+            return widget == null || widget.Visible;
+        }
+
+        private OverlayPresentationMode CurrentPresentationMode()
+        {
+            return OverlayPresentation.Resolve(overlayEnabled, targetActive, IsWidgetVisible());
+        }
+
         private void ApplyOverlayState()
         {
-            var gameBarVisible = widget == null || widget.Visible;
-            var renderVisible = overlayEnabled && targetActive && gameBarVisible;
+            var gameBarVisible = IsWidgetVisible();
+            var renderVisible = OverlayPresentation.ShouldRender(CurrentPresentationMode());
             Live2DView.Visibility = renderVisible ? Visibility.Visible : Visibility.Collapsed;
             UpdateStatus();
             if (!live2DReady) return;
@@ -247,18 +257,22 @@ namespace MochiPaw.GameBarWidget
 
         private void UpdateStatus()
         {
-            var gameBarVisible = widget == null || widget.Visible;
-            if (overlayEnabled && targetActive && gameBarVisible)
+            switch (CurrentPresentationMode())
             {
-                StatusText.Text = actualFps >= 0
-                    ? $"Live2D {actualFps} / {targetFps} FPS"
-                    : $"Live2D target: {targetFps} FPS";
-            }
-            else
-            {
-                StatusText.Text = overlayEnabled
-                    ? "Waiting for the selected game window"
-                    : "Enable MochiPaw overlay in the desktop app";
+                case OverlayPresentationMode.FollowingGame:
+                    StatusText.Text = actualFps >= 0
+                        ? $"Live2D {actualFps} / {targetFps} FPS"
+                        : $"Live2D target: {targetFps} FPS";
+                    break;
+                case OverlayPresentationMode.Preview:
+                    StatusText.Text = "Preview · start MochiPaw desktop to follow games";
+                    break;
+                case OverlayPresentationMode.WaitingForGame:
+                    StatusText.Text = "Waiting for the selected game window";
+                    break;
+                default:
+                    StatusText.Text = "Paused while the widget is hidden";
+                    break;
             }
         }
 

@@ -13,5 +13,7 @@
 - Runtime acceptance still requires Windows UWP workload and a matching
   signing certificate; test widget activation (`Win+G`), pinning, fullscreen,
   click-through, and actual render rate.
+- Without the desktop app the widget renders the bundled pet as a standalone
+  preview, so it is never an empty panel.
 - Only the three packaged model modes are currently shipped to the widget;
   arbitrary imported model directories are not included.
