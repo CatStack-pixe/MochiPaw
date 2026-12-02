@@ -7,7 +7,8 @@
   </head>
   <body>
     <main id="app">
-      <canvas id="pet" aria-label="MochiPaw Live2D pet" />
+      <!-- canvas is not a void element: a self-closing tag would turn the controls and status into its never-rendered fallback content -->
+      <canvas id="pet" aria-label="MochiPaw Live2D pet"></canvas>
       <section class="controls">
         <button id="motion" type="button">Motion</button>
         <button id="expression" type="button">Expression</button>

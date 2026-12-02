@@ -67,7 +67,10 @@ button {
   color: inherit;
 }
 
-button:hover,
+button:hover {
+  background: #343846;
+}
+
 output {
   position: absolute;
   inset: auto auto 12px 12px;
