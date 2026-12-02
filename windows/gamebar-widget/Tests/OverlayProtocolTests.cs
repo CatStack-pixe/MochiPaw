@@ -298,6 +298,76 @@ namespace MochiPaw.GameBarWidget.Tests
                 "enabled must be a boolean");
         }
 
+        // ---- Rejected requests must not partially write settings ----
+
+        private static Dictionary<string, object> SeededSettings() => new Dictionary<string, object>
+        {
+            [Prefix + "active"] = false,
+            [Prefix + "enabled"] = false,
+            [Prefix + "target_fps"] = 60,
+            [Prefix + "pass_through"] = true,
+            [Prefix + "model_id"] = "standard",
+        };
+
+        [Fact]
+        public void SetState_ActiveTrueWithInvalidFps_DoesNotSaveActive()
+        {
+            var empty = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), empty),
+                "target_fps must be 60, 90, or 120");
+            Assert.False(empty.ContainsKey(Prefix + "active"));
+            Assert.Empty(empty);
+
+            var seeded = SeededSettings();
+            OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), seeded);
+            Assert.Equal(false, seeded[Prefix + "active"]);
+            Assert.Equal(SeededSettings(), seeded);
+
+            var state = OverlayProtocol.Handle(Request("get-overlay-state"), seeded);
+            Assert.Equal(false, state["active"]);
+        }
+
+        public static IEnumerable<object[]> InvalidStateRequests => new[]
+        {
+            new object[] { "enabled", 1, "enabled must be a boolean" },
+            new object[] { "target_fps", 60L, "target_fps must be 60, 90, or 120" },
+            new object[] { "pass_through", "yes", "pass_through must be a boolean" },
+            new object[] { "model_id", 7, "model_id must be a string" },
+        };
+
+        [Theory]
+        [MemberData(nameof(InvalidStateRequests))]
+        public void SetState_AnyInvalidField_LeavesSettingsUnchanged(string field, object value, string error)
+        {
+            var settings = SeededSettings();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-state",
+                    ("active", true), ("enabled", true), ("target_fps", 120), ("pass_through", false),
+                    ("model_id", "keyboard"), ("process_name", "game.exe"), ("width", 1920),
+                    (field, value)), settings),
+                error);
+            Assert.Equal(SeededSettings(), settings);
+        }
+
+        public static IEnumerable<object[]> InvalidSessionRequests => new[]
+        {
+            new object[] { "pass_through", "yes", "pass_through must be a boolean" },
+            new object[] { "model_id", 7, "model_id must be a string" },
+        };
+
+        [Theory]
+        [MemberData(nameof(InvalidSessionRequests))]
+        public void SetSession_InvalidOptionalField_LeavesSettingsUnchanged(string field, object value, string error)
+        {
+            var settings = SeededSettings();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session",
+                    ("enabled", true), ("target_fps", 120), (field, value)), settings),
+                error);
+            Assert.Equal(SeededSettings(), settings);
+        }
+
         [Fact]
         public void SetState_CopiesWindowGeometryIntoSnapshot()
         {
