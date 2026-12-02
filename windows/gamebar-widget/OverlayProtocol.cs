@@ -13,6 +13,13 @@ namespace MochiPaw.GameBarWidget
 
         public static ValueSet Handle(ValueSet request)
         {
+            return Handle(request, ApplicationData.Current.LocalSettings.Values);
+        }
+
+        // Settings are injected so the validation logic can be unit-tested without package identity.
+        internal static ValueSet Handle(ValueSet request, IDictionary<string, object> settings)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (request == null) return Error(null, "request is missing");
             if (!request.TryGetValue("protocol_version", out var rawVersion) ||
                 !(rawVersion is int version) ||
@@ -26,7 +33,6 @@ namespace MochiPaw.GameBarWidget
 
             lock (Gate)
             {
-                var settings = ApplicationData.Current.LocalSettings.Values;
                 switch (type)
                 {
                     case "set-overlay-fps":
