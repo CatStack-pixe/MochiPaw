@@ -2,6 +2,7 @@ using Microsoft.Gaming.XboxGameBar;
 using System;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
+using Windows.ApplicationModel.AppService;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -50,6 +51,20 @@ namespace MochiPaw.GameBarWidget
             rootFrame.Navigate(typeof(MainPage), widget);
             Window.Current.Closed += OnWidgetClosed;
             Window.Current.Activate();
+        }
+
+        protected override void OnBackgroundActivated(BackgroundActivatedEventArgs args)
+        {
+            base.OnBackgroundActivated(args);
+
+            // The overlay app service is declared without an EntryPoint, so Windows
+            // delivers each connection here, in the app's own process. The bridge and
+            // MainPage both connect to it; each connection gets its own handler, which
+            // completes the task deferral when the connection closes or is canceled.
+            if (args.TaskInstance.TriggerDetails is AppServiceTriggerDetails)
+            {
+                new GameBarOverlayService().Run(args.TaskInstance);
+            }
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
