@@ -1,0 +1,373 @@
+using System.Collections.Generic;
+using Windows.Foundation.Collections;
+using Xunit;
+
+namespace MochiPaw.GameBarWidget.Tests
+{
+    public class OverlayProtocolTests
+    {
+        private const string Prefix = "overlay.";
+
+        private static ValueSet Request(string type, params (string Key, object Value)[] fields)
+        {
+            var request = new ValueSet
+            {
+                ["protocol_version"] = OverlayProtocol.CurrentVersion,
+                ["type"] = type,
+            };
+            foreach (var (key, value) in fields) request[key] = value;
+            return request;
+        }
+
+        private static void AssertAccepted(ValueSet response, string type)
+        {
+            Assert.True((bool)response["accepted"], response.TryGetValue("error", out var e) ? e as string : null);
+            Assert.Equal(type, response["type"]);
+            Assert.Equal(OverlayProtocol.CurrentVersion, response["protocol_version"]);
+        }
+
+        private static void AssertRejected(ValueSet response, string expectedError)
+        {
+            Assert.False((bool)response["accepted"]);
+            Assert.Equal(expectedError, response["error"]);
+            Assert.Equal(OverlayProtocol.CurrentVersion, response["protocol_version"]);
+        }
+
+        // ---- Envelope validation ----
+
+        [Fact]
+        public void NullRequest_IsRejected()
+        {
+            var response = OverlayProtocol.Handle(null, new Dictionary<string, object>());
+            AssertRejected(response, "request is missing");
+            Assert.False(response.ContainsKey("type"));
+        }
+
+        [Fact]
+        public void MissingProtocolVersion_IsRejected()
+        {
+            var request = new ValueSet { ["type"] = "get-overlay-state" };
+            var response = OverlayProtocol.Handle(request, new Dictionary<string, object>());
+            AssertRejected(response, "unsupported protocol_version");
+            Assert.Equal("get-overlay-state", response["type"]);
+        }
+
+        public static IEnumerable<object[]> BadProtocolVersions => new[]
+        {
+            new object[] { 0 },
+            new object[] { 2 },
+            new object[] { 1L },   // long instead of int
+            new object[] { 1.0 },  // double instead of int
+            new object[] { "1" },
+        };
+
+        [Theory]
+        [MemberData(nameof(BadProtocolVersions))]
+        public void UnsupportedProtocolVersion_IsRejected(object version)
+        {
+            var request = new ValueSet { ["protocol_version"] = version, ["type"] = "get-overlay-state" };
+            AssertRejected(OverlayProtocol.Handle(request, new Dictionary<string, object>()), "unsupported protocol_version");
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void MissingType_IsRejected(string type)
+        {
+            var request = new ValueSet { ["protocol_version"] = OverlayProtocol.CurrentVersion };
+            if (type != null) request["type"] = type;
+            var response = OverlayProtocol.Handle(request, new Dictionary<string, object>());
+            AssertRejected(response, "type is required");
+            Assert.False(response.ContainsKey("type"));
+        }
+
+        [Fact]
+        public void UnknownType_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("explode"), new Dictionary<string, object>()),
+                "unknown message type");
+        }
+
+        // ---- set-overlay-fps ----
+
+        [Theory]
+        [InlineData(60)]
+        [InlineData(90)]
+        [InlineData(120)]
+        public void SetFps_SupportedValues_AreStoredAndEchoed(int fps)
+        {
+            var settings = new Dictionary<string, object>();
+            var response = OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings);
+
+            AssertAccepted(response, "set-overlay-fps");
+            Assert.Equal(fps, response["target_fps"]);
+            Assert.Equal(fps, settings[Prefix + "target_fps"]);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-60)]
+        [InlineData(30)]
+        [InlineData(59)]
+        [InlineData(61)]
+        [InlineData(144)]
+        [InlineData(240)]
+        public void SetFps_UnsupportedValues_AreRejectedWithoutWriting(int fps)
+        {
+            var settings = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
+                "target_fps must be 60, 90, or 120");
+            Assert.Empty(settings);
+        }
+
+        // The protocol uses `is int`, so numerically valid values of other types are rejected.
+        // The bridge converts JSON integers with TryGetInt32, so senders must not send 60.0 or Int64.
+        public static IEnumerable<object[]> NonInt32Fps => new[]
+        {
+            new object[] { 60L },
+            new object[] { 60.0 },
+            new object[] { (short)60 },
+            new object[] { (uint)60 },
+            new object[] { "60" },
+            new object[] { true },
+        };
+
+        [Theory]
+        [MemberData(nameof(NonInt32Fps))]
+        public void SetFps_NonInt32Types_AreRejected(object fps)
+        {
+            var settings = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
+                "target_fps must be 60, 90, or 120");
+            Assert.Empty(settings);
+        }
+
+        [Fact]
+        public void SetFps_MissingValue_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-fps"), new Dictionary<string, object>()),
+                "target_fps must be 60, 90, or 120");
+        }
+
+        // ---- set-overlay-session ----
+
+        [Fact]
+        public void SetSession_ValidRequest_StoresAllFields()
+        {
+            var settings = new Dictionary<string, object>();
+            var response = OverlayProtocol.Handle(Request("set-overlay-session",
+                ("enabled", true), ("target_fps", 120), ("pass_through", false), ("model_id", "keyboard")), settings);
+
+            AssertAccepted(response, "set-overlay-session");
+            Assert.Equal(true, response["enabled"]);
+            Assert.Equal(120, response["target_fps"]);
+            Assert.Equal(false, response["click_through"]);
+            Assert.Equal("keyboard", response["model_id"]);
+        }
+
+        [Fact]
+        public void SetSession_OptionalFieldsOmitted_UsesDefaults()
+        {
+            var response = OverlayProtocol.Handle(Request("set-overlay-session",
+                ("enabled", false), ("target_fps", 90)), new Dictionary<string, object>());
+
+            AssertAccepted(response, "set-overlay-session");
+            Assert.Equal(true, response["click_through"]);
+            Assert.Equal(string.Empty, response["model_id"]);
+        }
+
+        [Fact]
+        public void SetSession_MissingEnabled_IsRejectedWithoutWriting()
+        {
+            var settings = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session", ("target_fps", 60)), settings),
+                "enabled must be a boolean");
+            Assert.Empty(settings);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData("true")]
+        public void SetSession_NonBooleanEnabled_IsRejected(object enabled)
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", enabled), ("target_fps", 60)),
+                    new Dictionary<string, object>()),
+                "enabled must be a boolean");
+        }
+
+        [Theory]
+        [InlineData(144)]
+        [InlineData(60L)]
+        [InlineData(60.0)]
+        public void SetSession_InvalidFps_IsRejectedWithoutWriting(object fps)
+        {
+            var settings = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", true), ("target_fps", fps)), settings),
+                "target_fps must be 60, 90, or 120");
+            Assert.Empty(settings);
+        }
+
+        [Fact]
+        public void SetSession_MissingFps_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", true)), new Dictionary<string, object>()),
+                "target_fps must be 60, 90, or 120");
+        }
+
+        [Fact]
+        public void SetSession_NonBooleanPassThrough_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session",
+                    ("enabled", true), ("target_fps", 60), ("pass_through", "yes")), new Dictionary<string, object>()),
+                "pass_through must be a boolean");
+        }
+
+        [Fact]
+        public void SetSession_NonStringModelId_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-session",
+                    ("enabled", true), ("target_fps", 60), ("model_id", 7)), new Dictionary<string, object>()),
+                "model_id must be a string");
+        }
+
+        // ---- set-overlay-state ----
+
+        [Fact]
+        public void SetState_ActiveOnly_IsAccepted()
+        {
+            var response = OverlayProtocol.Handle(Request("set-overlay-state", ("active", true)),
+                new Dictionary<string, object>());
+            AssertAccepted(response, "set-overlay-state");
+            Assert.Equal(true, response["active"]);
+            Assert.Equal(60, response["target_fps"]);
+        }
+
+        [Fact]
+        public void SetState_MissingActive_IsRejectedWithoutWriting()
+        {
+            var settings = new Dictionary<string, object>();
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-state", ("target_fps", 90)), settings),
+                "active must be a boolean");
+            Assert.Empty(settings);
+        }
+
+        [Theory]
+        [InlineData(60)]
+        [InlineData(90)]
+        [InlineData(120)]
+        public void SetState_OptionalSupportedFps_IsStored(int fps)
+        {
+            var response = OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
+                new Dictionary<string, object>());
+            AssertAccepted(response, "set-overlay-state");
+            Assert.Equal(fps, response["target_fps"]);
+        }
+
+        [Theory]
+        [InlineData(30)]
+        [InlineData(144)]
+        [InlineData(60L)]
+        [InlineData(60.0)]
+        [InlineData("60")]
+        public void SetState_OptionalInvalidFps_IsRejected(object fps)
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
+                    new Dictionary<string, object>()),
+                "target_fps must be 60, 90, or 120");
+        }
+
+        [Fact]
+        public void SetState_NonBooleanEnabled_IsRejected()
+        {
+            AssertRejected(
+                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("enabled", 1)),
+                    new Dictionary<string, object>()),
+                "enabled must be a boolean");
+        }
+
+        [Fact]
+        public void SetState_CopiesWindowGeometryIntoSnapshot()
+        {
+            var response = OverlayProtocol.Handle(Request("set-overlay-state",
+                ("active", true),
+                ("process_name", "game.exe"),
+                ("process_id", 4242),
+                ("window_handle", 0x1234L),
+                ("x", -10), ("y", 20), ("width", 1920), ("height", 1080),
+                ("dpi_scale", 1.5),
+                ("minimized", true)), new Dictionary<string, object>());
+
+            AssertAccepted(response, "set-overlay-state");
+            Assert.Equal("game.exe", response["process_name"]);
+            Assert.Equal(4242, response["process_id"]);
+            Assert.Equal(0x1234L, response["window_handle"]);
+            Assert.Equal(-10, response["x"]);
+            Assert.Equal(20, response["y"]);
+            Assert.Equal(1920, response["width"]);
+            Assert.Equal(1080, response["height"]);
+            Assert.Equal(1.5, response["dpi_scale"]);
+            Assert.Equal(true, response["minimized"]);
+        }
+
+        [Fact]
+        public void SetState_IntWindowHandleAndDpi_AreWidened()
+        {
+            var response = OverlayProtocol.Handle(Request("set-overlay-state",
+                ("active", true), ("window_handle", 99), ("dpi_scale", 2)), new Dictionary<string, object>());
+
+            Assert.Equal(99L, response["window_handle"]);
+            Assert.Equal(2.0, response["dpi_scale"]);
+        }
+
+        // ---- get-overlay-state ----
+
+        [Fact]
+        public void GetState_EmptySettings_ReturnsDefaults()
+        {
+            var response = OverlayProtocol.Handle(Request("get-overlay-state"), new Dictionary<string, object>());
+
+            AssertAccepted(response, "get-overlay-state");
+            Assert.Equal(false, response["enabled"]);
+            Assert.Equal(false, response["active"]);
+            Assert.Equal(false, response["visible"]);
+            Assert.Equal(60, response["target_fps"]);
+            Assert.Equal(true, response["click_through"]);
+            Assert.Equal(string.Empty, response["process_name"]);
+            Assert.Equal(0L, response["window_handle"]);
+            Assert.Equal(1.0, response["dpi_scale"]);
+            Assert.Equal(string.Empty, response["model_id"]);
+        }
+
+        [Fact]
+        public void GetState_ReflectsPreviouslyStoredSettings()
+        {
+            var settings = new Dictionary<string, object>();
+            OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", 90)), settings);
+            var response = OverlayProtocol.Handle(Request("get-overlay-state"), settings);
+
+            Assert.Equal(90, response["target_fps"]);
+        }
+
+        [Fact]
+        public void GetState_CorruptStoredFps_FallsBackToDefault()
+        {
+            var settings = new Dictionary<string, object> { [Prefix + "target_fps"] = "fast" };
+            var response = OverlayProtocol.Handle(Request("get-overlay-state"), settings);
+
+            Assert.Equal(60, response["target_fps"]);
+        }
+    }
+}

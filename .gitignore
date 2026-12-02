@@ -13,6 +13,9 @@ dist-ssr
 /windows/gamebar-widget/Web
 /windows/gamebar-widget/Bridge/bin
 /windows/gamebar-widget/Bridge/obj
+/windows/gamebar-widget/Tests/bin
+/windows/gamebar-widget/Tests/obj
+/windows/gamebar-widget/Tests/TestResults
 /windows/gamebar-widget/GameBar/Bridge
 /windows/gamebar-widget/GameBar/Packages
 /windows/gamebar-widget/_sdk_probe
