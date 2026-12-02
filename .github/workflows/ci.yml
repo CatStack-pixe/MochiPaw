@@ -107,6 +107,22 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Run Game Bar widget unit tests
+        run: >-
+          dotnet test windows/gamebar-widget/Tests/MochiPaw.GameBarWidget.Tests.csproj
+          --configuration Release
+          --logger "trx;LogFileName=gamebar-widget-tests.trx"
+          --logger "console;verbosity=normal"
+          --results-directory windows/gamebar-widget/Tests/TestResults
+
+      - name: Upload Game Bar widget test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamebar-widget-test-results
+          path: windows/gamebar-widget/Tests/TestResults/
+          if-no-files-found: ignore
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -138,7 +154,7 @@ jobs:
             runner: windows-2022
             inputd: false
           - name: macOS
-            runner: macos-14
+            runner: macos-15
             inputd: false
     steps:
       - name: Checkout repository

@@ -13,6 +13,13 @@ namespace MochiPaw.GameBarWidget
 
         public static ValueSet Handle(ValueSet request)
         {
+            return Handle(request, ApplicationData.Current.LocalSettings.Values);
+        }
+
+        // Settings are injected so the validation logic can be unit-tested without package identity.
+        internal static ValueSet Handle(ValueSet request, IDictionary<string, object> settings)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (request == null) return Error(null, "request is missing");
             if (!request.TryGetValue("protocol_version", out var rawVersion) ||
                 !(rawVersion is int version) ||
@@ -26,7 +33,6 @@ namespace MochiPaw.GameBarWidget
 
             lock (Gate)
             {
-                var settings = ApplicationData.Current.LocalSettings.Values;
                 switch (type)
                 {
                     case "set-overlay-fps":
@@ -51,24 +57,21 @@ namespace MochiPaw.GameBarWidget
                         {
                             return Error(type, "target_fps must be 60, 90, or 120");
                         }
+                        var hasSessionPassThrough = request.TryGetValue("pass_through", out var sessionPassThroughValue);
+                        if (hasSessionPassThrough && !(sessionPassThroughValue is bool))
+                        {
+                            return Error(type, "pass_through must be a boolean");
+                        }
+                        var hasSessionModelId = request.TryGetValue("model_id", out var sessionModelValue);
+                        if (hasSessionModelId && !(sessionModelValue is string))
+                        {
+                            return Error(type, "model_id must be a string");
+                        }
+
                         settings[Key("enabled")] = enabled;
                         settings[Key("target_fps")] = targetFps;
-                        if (request.TryGetValue("pass_through", out var sessionPassThroughValue))
-                        {
-                            if (!(sessionPassThroughValue is bool sessionPassThrough))
-                            {
-                                return Error(type, "pass_through must be a boolean");
-                            }
-                            settings[Key("pass_through")] = sessionPassThrough;
-                        }
-                        if (request.TryGetValue("model_id", out var sessionModelValue))
-                        {
-                            if (!(sessionModelValue is string sessionModelId))
-                            {
-                                return Error(type, "model_id must be a string");
-                            }
-                            settings[Key("model_id")] = sessionModelId;
-                        }
+                        if (hasSessionPassThrough) settings[Key("pass_through")] = (bool)sessionPassThroughValue;
+                        if (hasSessionModelId) settings[Key("model_id")] = (string)sessionModelValue;
                         break;
 
                     case "set-overlay-state":
@@ -77,40 +80,35 @@ namespace MochiPaw.GameBarWidget
                         {
                             return Error(type, "active must be a boolean");
                         }
+                        // Validate every field before writing so a rejected request leaves settings untouched.
+                        var hasStateEnabled = request.TryGetValue("enabled", out var stateEnabledValue);
+                        if (hasStateEnabled && !(stateEnabledValue is bool))
+                        {
+                            return Error(type, "enabled must be a boolean");
+                        }
+                        var hasStateFps = request.TryGetValue("target_fps", out var stateFpsValue);
+                        if (hasStateFps &&
+                            (!(stateFpsValue is int stateFps) ||
+                             (stateFps != 60 && stateFps != 90 && stateFps != 120)))
+                        {
+                            return Error(type, "target_fps must be 60, 90, or 120");
+                        }
+                        var hasPassThrough = request.TryGetValue("pass_through", out var passThroughValue);
+                        if (hasPassThrough && !(passThroughValue is bool))
+                        {
+                            return Error(type, "pass_through must be a boolean");
+                        }
+                        var hasModelId = request.TryGetValue("model_id", out var modelValue);
+                        if (hasModelId && !(modelValue is string))
+                        {
+                            return Error(type, "model_id must be a string");
+                        }
+
                         settings[Key("active")] = active;
-                        if (request.TryGetValue("enabled", out var stateEnabledValue))
-                        {
-                            if (!(stateEnabledValue is bool stateEnabled))
-                            {
-                                return Error(type, "enabled must be a boolean");
-                            }
-                            settings[Key("enabled")] = stateEnabled;
-                        }
-                        if (request.TryGetValue("target_fps", out var stateFpsValue))
-                        {
-                            if (!(stateFpsValue is int stateFps) ||
-                                (stateFps != 60 && stateFps != 90 && stateFps != 120))
-                            {
-                                return Error(type, "target_fps must be 60, 90, or 120");
-                            }
-                            settings[Key("target_fps")] = stateFps;
-                        }
-                        if (request.TryGetValue("pass_through", out var passThroughValue))
-                        {
-                            if (!(passThroughValue is bool passThrough))
-                            {
-                                return Error(type, "pass_through must be a boolean");
-                            }
-                            settings[Key("pass_through")] = passThrough;
-                        }
-                        if (request.TryGetValue("model_id", out var modelValue))
-                        {
-                            if (!(modelValue is string modelId))
-                            {
-                                return Error(type, "model_id must be a string");
-                            }
-                            settings[Key("model_id")] = modelId;
-                        }
+                        if (hasStateEnabled) settings[Key("enabled")] = (bool)stateEnabledValue;
+                        if (hasStateFps) settings[Key("target_fps")] = (int)stateFpsValue;
+                        if (hasPassThrough) settings[Key("pass_through")] = (bool)passThroughValue;
+                        if (hasModelId) settings[Key("model_id")] = (string)modelValue;
                         foreach (var field in new[]
                         {
                             "process_name", "process_id", "window_handle", "x", "y",
