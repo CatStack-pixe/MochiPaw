@@ -13,6 +13,8 @@ pub enum UpdateDistribution {
     WindowsInstaller,
     #[serde(rename = "windows-portable")]
     WindowsPortable,
+    #[serde(rename = "microsoft-store")]
+    MicrosoftStore,
     #[serde(rename = "macos")]
     MacOs,
     #[serde(rename = "appimage")]
@@ -30,6 +32,8 @@ pub enum UpdateDistribution {
 pub enum UpdateInstallStrategy {
     Native,
     Manual,
+    /// Microsoft Store delivers updates; the app must not install its own.
+    Store,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -57,6 +61,7 @@ enum LinuxPackage {
 struct RuntimeEnvironment {
     operating_system: OperatingSystem,
     executable_path: Option<PathBuf>,
+    packaged: bool,
     app_image: bool,
     linux_package: Option<LinuxPackage>,
 }
@@ -77,6 +82,7 @@ impl RuntimeEnvironment {
         Self {
             operating_system,
             executable_path,
+            packaged: crate::package_identity::is_packaged(),
             app_image,
             linux_package,
         }
@@ -93,6 +99,7 @@ pub fn get_update_capability() -> UpdateCapability {
 
 fn classify_update_capability(environment: &RuntimeEnvironment) -> UpdateCapability {
     let distribution = match environment.operating_system {
+        OperatingSystem::Windows if environment.packaged => UpdateDistribution::MicrosoftStore,
         OperatingSystem::Windows if is_windows_portable(environment.executable_path.as_deref()) => {
             UpdateDistribution::WindowsPortable
         }
@@ -112,6 +119,7 @@ fn classify_update_capability(environment: &RuntimeEnvironment) -> UpdateCapabil
         UpdateDistribution::WindowsInstaller
         | UpdateDistribution::MacOs
         | UpdateDistribution::AppImage => UpdateInstallStrategy::Native,
+        UpdateDistribution::MicrosoftStore => UpdateInstallStrategy::Store,
         UpdateDistribution::WindowsPortable
         | UpdateDistribution::Deb
         | UpdateDistribution::Rpm
@@ -183,6 +191,7 @@ mod tests {
         RuntimeEnvironment {
             operating_system,
             executable_path: None,
+            packaged: false,
             app_image: false,
             linux_package: None,
         }
@@ -238,6 +247,29 @@ mod tests {
         assert_eq!(
             classify_update_capability(&environment).distribution,
             UpdateDistribution::WindowsInstaller
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn windows_package_is_updated_by_the_store_even_with_portable_marker() {
+        let directory = temporary_directory("windows-package");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join(PORTABLE_MARKER_FILE), []).unwrap();
+        let mut environment = environment(OperatingSystem::Windows);
+        environment.executable_path = Some(directory.join("MochiPaw.exe"));
+        environment.packaged = true;
+
+        let capability = classify_update_capability(&environment);
+
+        assert_eq!(capability.distribution, UpdateDistribution::MicrosoftStore);
+        assert_eq!(capability.install_strategy, UpdateInstallStrategy::Store);
+        assert_eq!(
+            serde_json::to_value(capability).unwrap(),
+            json!({
+                "distribution": "microsoft-store",
+                "installStrategy": "store"
+            })
         );
         fs::remove_dir_all(directory).unwrap();
     }

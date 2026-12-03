@@ -71,6 +71,12 @@ pub async fn relaunch_as_administrator<R: Runtime>(app: AppHandle<R>) -> Result<
             return Ok(());
         }
 
+        // Starting a Microsoft Store package's executable directly drops its
+        // package identity, so the elevated copy could not find its data.
+        if windows::ApplicationModel::Package::Current().is_ok() {
+            return Err("The Microsoft Store version cannot restart as administrator.".into());
+        }
+
         let mut request = RelaunchRequest::begin(&RELAUNCH_PENDING)?;
         run_elevation_worker(schedule_windows_administrator_relaunch).await?;
 
