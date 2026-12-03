@@ -13,7 +13,10 @@ const host = env.TAURI_DEV_HOST
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-  base: './',
+  // Keep asset URLs absolute. Tauri windows open `index.html/#/...`, against
+  // which `./assets/...` would resolve to `index.html/assets/...` and fail.
+  // The Game Bar widget serves this build from the root of its virtual host.
+  base: '/',
   plugins: [vue(), UnoCSS(), vitePluginDayjs()],
   build: {
     rollupOptions: {
