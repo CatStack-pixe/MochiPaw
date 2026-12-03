@@ -21,6 +21,17 @@ describe('Game Bar widget page markup', () => {
     assert.ok(html.indexOf('class="controls"') > html.indexOf('</canvas>'))
     assert.ok(html.indexOf('id="status"') > html.indexOf('</canvas>'))
   })
+
+  it('draws the model background under the Live2D canvas, like the desktop pet', () => {
+    // The desk, keyboard and gamepad are resources/background.png, not part of the
+    // Live2D model; without this layer the area under the cat is empty.
+    const stage = html.match(/<div id="stage">([\s\S]*?)<\/div>/)
+    assert.ok(stage, 'expected the #stage container')
+    const backgroundAt = stage[1].indexOf('id="background"')
+    assert.ok(backgroundAt >= 0, 'expected the background image inside #stage')
+    assert.ok(backgroundAt < stage[1].indexOf('id="pet"'), 'background must be below the canvas')
+    assert.match(read('src/gamebar/main.ts'), /new URL\('resources\/background\.png', modelBaseUrl\)/)
+  })
 })
 
 describe('Game Bar widget manifest', () => {
