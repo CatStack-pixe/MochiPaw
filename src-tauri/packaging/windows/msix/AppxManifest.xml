@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft Store (MSIX) package of the MochiPaw desktop app: the same
+  executable and resources as the installer, packaged as a full-trust app.
+  scripts/packageMsix.mjs fills in the version and, for a Store upload, the
+  Partner Center identity (MOCHIPAW_STORE_* variables).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="CatStack.MochiPaw"
+    Publisher="CN=CatStack"
+    Version="0.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MochiPaw</DisplayName>
+    <PublisherDisplayName>CatStack</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="zh-cn" />
+  </Resources>
+
+  <Applications>
+    <Application Id="MochiPaw" Executable="MochiPaw.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="MochiPaw"
+        Description="A Live2D desktop cat that reacts to your keyboard, mouse and gamepad."
+        BackgroundColor="transparent"
+        Square150x150Logo="Images\Square150x150Logo.png"
+        Square44x44Logo="Images\Square44x44Logo.png">
+        <uap:DefaultTile Square71x71Logo="Images\Square71x71Logo.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Replaces the Run registry entry, which a packaged app cannot use.
+             The TaskId must match src-tauri/src/autostart.rs. -->
+        <desktop:Extension
+          Category="windows.startupTask"
+          Executable="MochiPaw.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MochiPawStartup" Enabled="false" DisplayName="MochiPaw" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- A desktop (Win32) app: global keyboard/mouse input for the pet's
+         animation, an always-on-top transparent window, and the tray icon. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
