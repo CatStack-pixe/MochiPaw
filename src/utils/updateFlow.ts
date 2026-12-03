@@ -6,6 +6,7 @@ import { logDebug, logError, logInfo, logWarn } from '@/utils/diagnostics'
 export type UpdateDistribution
   = 'windows-installer'
     | 'windows-portable'
+    | 'microsoft-store'
     | 'macos'
     | 'appimage'
     | 'deb'
@@ -14,7 +15,8 @@ export type UpdateDistribution
 
 export interface UpdateCapability {
   distribution: UpdateDistribution
-  installStrategy: 'native' | 'manual'
+  /** `store`: Microsoft Store delivers updates; the app must not install them. */
+  installStrategy: 'native' | 'manual' | 'store'
 }
 
 export type UpdateDownloadEvent
@@ -200,6 +202,11 @@ export async function applyUpdate(
   adapter: ApplyUpdateAdapter,
   onDownloadEvent?: (event: UpdateDownloadEvent) => void,
 ) {
+  if (capability.installStrategy === 'store') {
+    await disposeUpdate(update)
+    throw new Error('Microsoft Store installs are updated by Microsoft Store.')
+  }
+
   if (capability.installStrategy === 'manual') {
     logInfo('[update] opening manual download', { version: update.version, distribution: capability.distribution })
     await adapter.openUrl(getUpdateReleaseUrl(repositoryUrl, update.version))
