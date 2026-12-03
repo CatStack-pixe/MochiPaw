@@ -2,12 +2,21 @@ import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- Vitest is not installed; this test runs through tsx's Node test runner.
 import test from 'node:test'
 
+import { resolvePersistedModelSelection } from '../utils/modelStorePersistence'
 import {
   getModelDisplayName,
   getSubModelDisplayName,
   inspectStoredModelDirectory,
   mergeModelCatalog,
+  PRESET_MODELS,
 } from './model'
+
+test('a fresh install starts with the standard model, which reacts to mouse and keyboard', () => {
+  const selection = resolvePersistedModelSelection(PRESET_MODELS, undefined)
+
+  assert.equal(selection.model?.id, 'preset-standard')
+  assert.equal(selection.model?.mode, 'standard')
+})
 
 test('recovers custom model directories missing from persisted catalog', () => {
   const persisted = [
