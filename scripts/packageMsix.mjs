@@ -11,7 +11,7 @@
 // MOCHIPAW_STORE_IDENTITY_NAME, _PUBLISHER and _PUBLISHER_DISPLAY_NAME (from
 // Partner Center > Product identity) set the Store identity.
 
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { argv, env, pid, platform } from 'node:process'
@@ -36,6 +36,11 @@ if (!identity?.name) {
   )
 }
 const template = readFileSync(resolve(rootDir, 'src-tauri/packaging/windows/msix/AppxManifest.xml'), 'utf8')
+// `pnpm build:icon` generates the logos; they are not tracked.
+const missingLogos = MSIX_LOGOS.filter(logo => !existsSync(resolve(rootDir, 'src-tauri/icons', logo)))
+if (missingLogos.length) {
+  throw new Error(`Missing generated icons (${missingLogos.join(', ')}). Run \`pnpm build:icon\` first.`)
+}
 const manifest = desktopManifest(template, { version, identity })
 const makeAppx = findMakeAppx(env)
 
