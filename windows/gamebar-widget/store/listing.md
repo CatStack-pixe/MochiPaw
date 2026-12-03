@@ -117,7 +117,8 @@ To test:
 2. Open the Widgets menu and select "MochiPaw Overlay".
 3. The widget shows the MochiPaw Live2D cat with the status
    "Preview · start MochiPaw desktop to follow games".
-   Click "Motion" and "Expression" to play animations.
+   Move the pointer over the faint toolbar at the top of the widget to reveal
+   the "Motion" and "Expression" buttons, then click them to play animations.
 4. Pin the widget and close Game Bar: the cat stays on screen. Unpin or close
    the widget to remove it.
 Launching the app from the Start menu opens the same preview in a window.
