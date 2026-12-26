@@ -61,5 +61,6 @@
     <!-- A desktop (Win32) app: global keyboard/mouse input for the pet's
          animation, an always-on-top transparent window, and the tray icon. -->
     <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

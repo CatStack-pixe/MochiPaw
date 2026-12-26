@@ -77,6 +77,22 @@
     "preference": {
       "title": "Preferências",
       "cat": {
+        "microphone": {
+          "title": "Microfone",
+          "enable": "Sincronia labial do pet principal",
+          "privacy": "Usa apenas o volume localmente. O áudio não é salvo nem enviado. Ocultar o pet, trocar de modelo ou sair desativa o microfone.",
+          "off": "Desativado",
+          "requesting": "Aguardando acesso ao microfone…",
+          "active": "Microfone em uso",
+          "denied": "Acesso negado. Permita o acesso nas configurações do sistema e tente novamente.",
+          "unavailable": "Microfone indisponível. Verifique o dispositivo de entrada e tente novamente.",
+          "unsupported": "Esta WebView não permite o uso do microfone.",
+          "noModel": "O modelo atual não tem parâmetros de boca compatíveis.",
+          "hidden": "Mostre o pet principal e aguarde o carregamento antes de ativar.",
+          "sensitivity": "Sensibilidade",
+          "threshold": "Limiar de ruído",
+          "smoothing": "Suavização"
+        },
         "title": "Gato",
         "labels": {
           "modelSettings": "Configurações do Modelo",

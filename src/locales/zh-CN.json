@@ -77,6 +77,22 @@
     "preference": {
       "title": "偏好设置",
       "cat": {
+        "microphone": {
+          "title": "麦克风输入",
+          "enable": "主桌宠口型同步",
+          "privacy": "仅在本机分析音量，不保存或上传音频。隐藏主桌宠、切换模型或退出应用后自动关闭。",
+          "off": "已关闭",
+          "requesting": "正在请求麦克风权限…",
+          "active": "正在使用麦克风",
+          "denied": "麦克风权限被拒绝，请在系统设置中允许访问后重试。",
+          "unavailable": "无法使用麦克风，请检查输入设备后重试。",
+          "unsupported": "当前 WebView 不支持麦克风输入。",
+          "noModel": "当前模型没有支持的口型参数。",
+          "hidden": "请先显示主桌宠，等待加载完成后再开启。",
+          "sensitivity": "灵敏度",
+          "threshold": "噪声阈值",
+          "smoothing": "平滑时间"
+        },
         "title": "猫咪设置",
         "labels": {
           "modelSettings": "模型设置",

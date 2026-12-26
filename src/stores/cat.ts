@@ -5,8 +5,10 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 
+import type { MicrophoneSettings } from '@/utils/microphone'
 import type { RenderQuality } from '@/utils/renderQuality'
 
+import { normalizeMicrophoneSettings } from '@/utils/microphone'
 import {
   MOUSE_LOOK_SMOOTHING_DEFAULT,
   MOUSE_LOOK_WINDOW_RELATIVE_DEFAULT,
@@ -20,6 +22,7 @@ import { normalizeRelativeMouseSensitivity, RELATIVE_MOUSE_SENSITIVITY_DEFAULT }
 import { normalizeRenderQuality } from '@/utils/renderQuality'
 
 export interface CatStore {
+  microphone: MicrophoneSettings
   overlay: {
     enabled: boolean
     backend: 'desktop' | 'gamebar'
@@ -113,6 +116,9 @@ export const useCatStore = defineStore('cat', () => {
     relativeMouseSensitivity: RELATIVE_MOUSE_SENSITIVITY_DEFAULT,
   })
 
+  // Only tuning is persisted. Capture is a per-session action in the main window.
+  const microphone = reactive(normalizeMicrophoneSettings())
+
   const overlay = reactive<CatStore['overlay']>({
     enabled: false,
     backend: 'desktop',
@@ -135,6 +141,7 @@ export const useCatStore = defineStore('cat', () => {
   })
 
   const init = () => {
+    Object.assign(microphone, normalizeMicrophoneSettings(microphone))
     model.renderQuality = normalizeRenderQuality(model.renderQuality)
     overlay.enabled = Boolean(overlay.enabled)
     overlay.backend = normalizeOverlayBackend(overlay.backend)
@@ -173,6 +180,7 @@ export const useCatStore = defineStore('cat', () => {
 
   return {
     migrated,
+    microphone,
     overlay,
     model,
     window,

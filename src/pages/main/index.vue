@@ -23,6 +23,7 @@ import type { TypingStatsOperationAcknowledgement, TypingStatsOperationRequest }
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useDevice } from '@/composables/useDevice'
 import { useGamepad } from '@/composables/useGamepad'
+import { useMicrophone } from '@/composables/useMicrophone'
 import { useModel } from '@/composables/useModel'
 import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
@@ -149,6 +150,12 @@ const {
   syncWindowScale: !isSubModel,
   resizeWindow: isSubModel,
 })
+if (appWindow.label === WINDOW_LABEL.MAIN && !isSubModel) {
+  useMicrophone(live2d, computed(() =>
+    documentVisibility.value === 'visible' && catStore.window.visible && modelStore.modelReady && Boolean(modelSize.value),
+  ), computed(() => activeModel.value?.id))
+}
+
 const { startListening, handleInputEvent: handleDeviceInputEvent, resetInputState: resetDeviceInputState } = useDevice({
   currentModel: activeModel,
   mouseMirror: computed(() => appearanceSettings.value.mouseMirror),

@@ -13,10 +13,12 @@ import type { OverlayWindowState } from '@/plugins/window'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { useDeviceInputStatus } from '@/composables/useDeviceInputStatus'
+import { useMicrophoneControl } from '@/composables/useMicrophone'
 import { returnMainWindowToScreen } from '@/composables/useWindowState'
 import { getOverlayWindowState } from '@/plugins/window'
 import { useCatStore } from '@/stores/cat'
 import { useModelStore } from '@/stores/model'
+import { microphoneControls } from '@/utils/microphone'
 import {
   getActiveMouseLookSmoothing,
   MOUSE_LOOK_SMOOTHING_MAX,
@@ -35,6 +37,8 @@ const catStore = useCatStore()
 const modelStore = useModelStore()
 const { t } = useI18n()
 const { status: inputStatus } = useDeviceInputStatus()
+const { status: microphoneStatus, request: requestMicrophone } = useMicrophoneControl()
+const microphoneEnabled = computed(() => microphoneStatus.value === 'active' || microphoneStatus.value === 'requesting')
 const overlayRuntime = ref<OverlayWindowState>()
 let overlayRuntimeTimer: number | undefined
 
@@ -362,6 +366,42 @@ const typingBehaviorGroupOptions = computed(() => {
         ]"
       />
     </ProListItem>
+  </ProList>
+
+  <ProList :title="$t('pages.preference.cat.microphone.title')">
+    <ProListItem :title="$t('pages.preference.cat.microphone.enable')">
+      <template #description>
+        {{ $t('pages.preference.cat.microphone.privacy') }}
+        <div
+          class="text-color mt-1"
+          role="status"
+        >
+          {{ $t(`pages.preference.cat.microphone.${microphoneStatus}`) }}
+        </div>
+      </template>
+      <Switch
+        :aria-label="$t('pages.preference.cat.microphone.enable')"
+        :checked="microphoneEnabled"
+        @change="value => requestMicrophone(value ? 'start' : 'stop')"
+      />
+    </ProListItem>
+    <template v-if="microphoneEnabled">
+      <ProListItem
+        v-for="(limits, key) in microphoneControls"
+        :key="key"
+        :title="$t(`pages.preference.cat.microphone.${key}`)"
+      >
+        <Slider
+          v-model:value="catStore.microphone[key]"
+          class="w-50"
+          :max="limits.max"
+          :min="limits.min"
+        />
+        <span class="w-14 text-right tabular-nums">
+          {{ catStore.microphone[key] }}{{ key === 'threshold' ? '%' : key === 'smoothing' ? ' ms' : '×' }}
+        </span>
+      </ProListItem>
+    </template>
   </ProList>
 
   <ProList :title="$t('pages.preference.cat.labels.windowSettings')">
