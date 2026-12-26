@@ -14,3 +14,12 @@ test('Windows bundles include a repairable WebView2 runtime bootstrapper', async
   assert.equal(windows.minimumWebview2Version, '110.0.1531.0')
   assert.equal(windows.nsis.installMode, 'both')
 })
+
+test('built asset URLs stay absolute for windows opened at index.html/#/', async () => {
+  const config = JSON.parse(await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+  const viteConfig = await readFile(new URL('../vite.config.ts', import.meta.url), 'utf8')
+
+  // A relative base would make `./assets/x.js` resolve to `index.html/assets/x.js`.
+  assert.ok(config.app.windows.some(window => window.url.startsWith('index.html/#/')))
+  assert.match(viteConfig, /\bbase: '\/',/)
+})

@@ -186,11 +186,13 @@ interface StoredCubismModelJSON {
 
 let modelCatalogPersistenceWritable = true
 
-const PRESET_MODELS: PresetModel[] = [
+// The first preset is the model a fresh install starts with. Standard reacts
+// to both mouse and keyboard, as in upstream BongoCat.
+export const PRESET_MODELS: PresetModel[] = [
   {
-    id: 'preset-gamepad',
-    mode: 'gamepad',
-    path: 'gamepad',
+    id: 'preset-standard',
+    mode: 'standard',
+    path: 'standard',
   },
   {
     id: 'preset-keyboard',
@@ -198,9 +200,9 @@ const PRESET_MODELS: PresetModel[] = [
     path: 'keyboard',
   },
   {
-    id: 'preset-standard',
-    mode: 'standard',
-    path: 'standard',
+    id: 'preset-gamepad',
+    mode: 'gamepad',
+    path: 'gamepad',
   },
 ]
 
