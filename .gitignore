@@ -24,6 +24,7 @@ dist-ssr
 target
 /obj
 /HANDOFF.md
+/renderer-smoke-results/
 
 # Editor directories and files
 .idea
