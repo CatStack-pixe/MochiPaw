@@ -32,6 +32,7 @@ const expressionButton = document.querySelector<HTMLButtonElement>('#expression'
 const app = new Application()
 
 let sprite: Live2DSprite | undefined
+let modelReady = false
 // Unscaled model size, measured when the model becomes ready, as the desktop pet does.
 let modelSize: { width: number, height: number } | undefined
 let loadGeneration = 0
@@ -43,6 +44,8 @@ let expressionIndex = 0
 let resizeObserver: ResizeObserver | undefined
 let sampledFrames = 0
 let sampleStartedAt = 0
+let heartbeatFrames = 0
+let heartbeatStartedAt = 0
 
 interface WidgetHostMessage {
   type?: string
@@ -67,7 +70,9 @@ function handleWidgetHostMessage(message: WidgetHostMessage) {
   } else if (message.type === 'set-visible') {
     overlayVisible = Boolean(message.visible)
     sampledFrames = 0
+    heartbeatFrames = 0
     sampleStartedAt = performance.now()
+    heartbeatStartedAt = sampleStartedAt
     if (overlayVisible) app.start()
     else app.stop()
   } else if (message.type === 'set-controls-visible') {
@@ -127,7 +132,9 @@ async function loadModel(modelId: ModelId) {
   const generation = ++loadGeneration
   const previous = sprite
   sprite = undefined
+  modelReady = false
   modelSize = undefined
+  sendToWidgetHost({ type: 'model-loading', modelId })
   showBackground(undefined)
   if (previous) {
     app.stage.removeChild(previous)
@@ -165,13 +172,17 @@ async function loadModel(modelId: ModelId) {
     }
     showBackground(modelBaseUrl)
     fitModel()
+    modelReady = true
+    sendToWidgetHost({ type: 'model-ready', modelId })
     if (overlayVisible) app.start()
     else app.stop()
     setStatus(`${modelId} · 0 / ${targetFPS} FPS`)
   } catch (error) {
     if (generation !== loadGeneration) return
+    modelReady = false
     app.stop()
     showBackground(undefined)
+    sendToWidgetHost({ type: 'model-failed', modelId })
     setStatus(`Live2D load failed: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
@@ -187,9 +198,26 @@ async function initialize() {
   })
   app.ticker.maxFPS = targetFPS
   sampleStartedAt = performance.now()
+  heartbeatStartedAt = sampleStartedAt
   app.ticker.add(() => {
     sampledFrames += 1
     const now = performance.now()
+    if (overlayVisible && modelReady && sprite) {
+      heartbeatFrames += 1
+      const heartbeatElapsed = now - heartbeatStartedAt
+      if (heartbeatElapsed >= 500) {
+        sendToWidgetHost({
+          type: 'render-heartbeat',
+          modelId,
+          frames: heartbeatFrames,
+        })
+        heartbeatFrames = 0
+        heartbeatStartedAt = now
+      }
+    } else {
+      heartbeatFrames = 0
+      heartbeatStartedAt = now
+    }
     const elapsed = now - sampleStartedAt
     if (elapsed < 1000) return
 
@@ -229,6 +257,11 @@ async function initialize() {
   window.addEventListener('message', (event: MessageEvent<WidgetHostMessage>) => {
     handleWidgetHostMessage(event.data)
   })
+  canvas.addEventListener('webglcontextlost', () => {
+    modelReady = false
+    app.stop()
+    sendToWidgetHost({ type: 'render-failed', modelId })
+  })
 
   await loadModel(modelId)
   app.stop()
@@ -247,6 +280,8 @@ function sendToWidgetHost(message: Record<string, unknown>) {
 
 window.addEventListener('beforeunload', () => {
   loadGeneration += 1
+  modelReady = false
+  sendToWidgetHost({ type: 'model-unloaded', modelId })
   resizeObserver?.disconnect()
   if (sprite) {
     app.stage.removeChild(sprite)
@@ -256,5 +291,7 @@ window.addEventListener('beforeunload', () => {
 })
 
 void initialize().catch((error: unknown) => {
+  modelReady = false
+  sendToWidgetHost({ type: 'render-failed', modelId })
   setStatus(`Overlay initialization failed: ${error instanceof Error ? error.message : String(error)}`)
 })

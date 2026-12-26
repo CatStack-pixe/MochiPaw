@@ -62,8 +62,9 @@ const overlayRuntimeStatus = computed(() => {
   if (!state || state.backend !== catStore.overlay.backend) return undefined
 
   if (catStore.overlay.backend === 'gamebar') {
+    if (state.gamebarRendering) return t('pages.preference.cat.hints.overlayGameBarActive')
+    if (state.backendActive) return t('pages.preference.cat.hints.overlayDesktopActive')
     if (state.error) return t('pages.preference.cat.hints.overlayGameBarUnavailable')
-    if (state.backendActive) return t('pages.preference.cat.hints.overlayGameBarActive')
   } else if (state.backendActive) {
     return t('pages.preference.cat.hints.overlayDesktopActive')
   }
@@ -75,9 +76,15 @@ watch(hideOnHoverSupported, (supported) => {
   if (!supported) catStore.window.hideOnHover = false
 }, { immediate: true })
 
+let refreshingOverlay = false
 async function refreshOverlayRuntime() {
-  const state = await getOverlayWindowState()
-  if (state) overlayRuntime.value = state
+  if (refreshingOverlay || !catStore.overlay.enabled) return
+  refreshingOverlay = true
+  try {
+    overlayRuntime.value = await getOverlayWindowState()
+  } finally {
+    refreshingOverlay = false
+  }
 }
 
 onMounted(() => {

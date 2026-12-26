@@ -5723,6 +5723,7 @@ dependencies = [
  "tauri",
  "tauri-nspanel",
  "tauri-plugin",
+ "tokio",
  "webview2-com",
  "windows",
 ]

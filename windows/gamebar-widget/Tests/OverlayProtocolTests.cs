@@ -439,5 +439,53 @@ namespace MochiPaw.GameBarWidget.Tests
 
             Assert.Equal(60, response["target_fps"]);
         }
+
+        [Fact]
+        public void LeaseRequiresVisibleMatchingFramesAndExpires()
+        {
+            OverlayRenderLease.Invalidate();
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 0);
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            Assert.True(OverlayRenderLease.IsRendering(true, true, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(true, false, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(false, true, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "keyboard"));
+            OverlayRenderLease.SetEligibility(false, "standard");
+            OverlayRenderLease.SetEligibility(true, "standard");
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            System.Threading.Thread.Sleep(2100);
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.Invalidate();
+        }
+
+        [Fact]
+        public void ProtocolRevokesAcknowledgementOnChangeDisableAndReactivation()
+        {
+            var settings = new Dictionary<string, object>();
+            ValueSet State(string model, bool enabled, bool active) =>
+                OverlayProtocol.Handle(Request("set-overlay-state",
+                    ("enabled", enabled), ("active", active), ("model_id", model)), settings);
+
+            Assert.Equal(false, State("standard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 30);
+            Assert.Equal(true, State("standard", true, true)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "keyboard");
+            OverlayRenderLease.RecordHeartbeat("standard", 30);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.RecordHeartbeat("keyboard", 30);
+            Assert.Equal(true, State("keyboard", true, true)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, false)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "keyboard");
+            OverlayRenderLease.RecordHeartbeat("keyboard", 30);
+            Assert.Equal(false, State("keyboard", false, false)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+        }
     }
 }

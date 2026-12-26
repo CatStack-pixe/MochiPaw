@@ -28,6 +28,7 @@ export const LISTEN_KEY = {
   POMODORO_STAGE_COMPLETED: 'pomodoro-stage-completed',
   GAME_MODE_CHANGED: 'game-mode-changed',
   OVERLAY_STATE_CHANGED: 'overlay-state-changed',
+  GAMEBAR_RENDERER_SUSPENDED: 'gamebar-renderer-suspended',
 }
 
 export const INVOKE_KEY = {

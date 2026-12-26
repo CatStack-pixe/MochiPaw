@@ -9,6 +9,23 @@ export function normalizeOverlayBackend(value: unknown): OverlayBackend {
   return value === 'gamebar' ? 'gamebar' : 'desktop'
 }
 
+export interface OverlaySessionOptions extends Record<string, unknown> {
+  enabled: boolean
+  processes?: string[]
+  backend?: OverlayBackend
+  modelId?: string
+  targetFPS?: 60 | 90 | 120
+  passThrough?: boolean
+}
+
+export function overlaySessionArgs({ targetFPS, ...options }: OverlaySessionOptions) {
+  return { config: { ...options, targetFps: targetFPS } }
+}
+
+export function widgetModelId(model?: { isPreset: boolean, mode: string }) {
+  return model?.isPreset ? model.mode : undefined
+}
+
 export interface OverlayRenderState {
   sessionId: string
   backend: OverlayBackend

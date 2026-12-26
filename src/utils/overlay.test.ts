@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- Node's built-in test runner is used.
 import test from 'node:test'
 
-import { clampOverlayRefreshRate, isOverlayFrameDue, normalizeOverlayBackend, resolveOverlayFPS } from './overlay'
+import { clampOverlayRefreshRate, isOverlayFrameDue, normalizeOverlayBackend, overlaySessionArgs, resolveOverlayFPS, widgetModelId } from './overlay'
 
 test('normalizes the persisted overlay backend without discarding Game Bar selection', () => {
   assert.equal(normalizeOverlayBackend('gamebar'), 'gamebar')
@@ -30,4 +30,19 @@ test('allows the first frame and throttles subsequent frames', () => {
   assert.equal(isOverlayFrameDue(undefined, 0, 120), true)
   assert.equal(isOverlayFrameDue(0, 4, 120), false)
   assert.equal(isOverlayFrameDue(0, 9, 120), true)
+})
+
+test('sends a single config object with the Rust targetFps spelling', () => {
+  for (const targetFPS of [60, 90, 120] as const) {
+    const session = { enabled: true, backend: 'gamebar' as const, modelId: 'keyboard', processes: ['game.exe'], passThrough: true }
+    assert.deepEqual(overlaySessionArgs({ ...session, targetFPS }), {
+      config: { ...session, targetFps: targetFPS },
+    })
+  }
+})
+
+test('a custom model cannot be replaced by a widget preset with the same mode', () => {
+  assert.equal(widgetModelId({ isPreset: true, mode: 'keyboard' }), 'keyboard')
+  assert.equal(widgetModelId({ isPreset: false, mode: 'keyboard' }), undefined)
+  assert.equal(widgetModelId(), undefined)
 })

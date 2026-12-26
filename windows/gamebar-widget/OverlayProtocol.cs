@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Windows.Foundation.Collections;
 using Windows.Storage;
 
@@ -68,10 +69,20 @@ namespace MochiPaw.GameBarWidget
                             return Error(type, "model_id must be a string");
                         }
 
+                        var previousEnabled = ReadBool(settings, "enabled", false);
+                        var previousModelId = ReadString(settings, "model_id") ?? String.Empty;
                         settings[Key("enabled")] = enabled;
                         settings[Key("target_fps")] = targetFps;
                         if (hasSessionPassThrough) settings[Key("pass_through")] = (bool)sessionPassThroughValue;
                         if (hasSessionModelId) settings[Key("model_id")] = (string)sessionModelValue;
+                        var nextModelId = hasSessionModelId
+                            ? (string)sessionModelValue
+                            : previousModelId;
+                        if (!enabled || previousEnabled != enabled ||
+                            !String.Equals(previousModelId, nextModelId, StringComparison.Ordinal))
+                        {
+                            OverlayRenderLease.Invalidate();
+                        }
                         break;
 
                     case "set-overlay-state":
@@ -104,6 +115,9 @@ namespace MochiPaw.GameBarWidget
                             return Error(type, "model_id must be a string");
                         }
 
+                        var previousStateEnabled = ReadBool(settings, "enabled", false);
+                        var previousStateActive = ReadBool(settings, "active", false);
+                        var previousStateModelId = ReadString(settings, "model_id") ?? String.Empty;
                         settings[Key("active")] = active;
                         if (hasStateEnabled) settings[Key("enabled")] = (bool)stateEnabledValue;
                         if (hasStateFps) settings[Key("target_fps")] = (int)stateFpsValue;
@@ -116,6 +130,13 @@ namespace MochiPaw.GameBarWidget
                         })
                         {
                             CopyIfPresent(request, settings, field);
+                        }
+                        var nextStateEnabled = hasStateEnabled ? (bool)stateEnabledValue : previousStateEnabled;
+                        var nextStateModelId = hasModelId ? (string)modelValue : previousStateModelId;
+                        if (!nextStateEnabled || !active || previousStateActive != active ||
+                            !String.Equals(previousStateModelId, nextStateModelId, StringComparison.Ordinal))
+                        {
+                            OverlayRenderLease.Invalidate();
                         }
                         break;
 
@@ -160,6 +181,10 @@ namespace MochiPaw.GameBarWidget
                 ["dpi_scale"] = ReadDouble(settings, "dpi_scale", 1.0),
                 ["minimized"] = ReadBool(settings, "minimized", false),
                 ["model_id"] = ReadString(settings, "model_id") ?? String.Empty,
+                ["rendering"] = OverlayRenderLease.IsRendering(
+                    ReadBool(settings, "enabled", false),
+                    ReadBool(settings, "active", false),
+                    ReadString(settings, "model_id") ?? String.Empty),
             };
         }
 
@@ -217,6 +242,83 @@ namespace MochiPaw.GameBarWidget
             };
             if (!String.IsNullOrWhiteSpace(type)) response["type"] = type;
             return response;
+        }
+    }
+
+    /// <summary>
+    /// A short-lived, process-local proof that the visible Game Bar widget is
+    /// producing frames for the selected model. It is deliberately not persisted
+    /// in LocalSettings, so a crashed or suspended widget cannot leave a stale ACK.
+    /// </summary>
+    internal static class OverlayRenderLease
+    {
+        private static readonly object Gate = new object();
+        private static readonly long LeaseTicks = Stopwatch.Frequency * 2;
+        private static bool eligible;
+        private static string modelId = String.Empty;
+        private static long expiresAt;
+
+        public static void SetEligibility(bool isEligible, string selectedModelId)
+        {
+            lock (Gate)
+            {
+                var normalizedModelId = selectedModelId ?? String.Empty;
+                if (eligible != isEligible ||
+                    !String.Equals(modelId, normalizedModelId, StringComparison.Ordinal))
+                {
+                    expiresAt = 0;
+                }
+                eligible = isEligible;
+                modelId = normalizedModelId;
+            }
+        }
+
+        public static void RecordHeartbeat(string renderedModelId, int renderedFrames)
+        {
+            if (renderedFrames <= 0) return;
+
+            lock (Gate)
+            {
+                if (!eligible ||
+                    !String.Equals(modelId, renderedModelId, StringComparison.Ordinal))
+                {
+                    expiresAt = 0;
+                    return;
+                }
+
+                expiresAt = Stopwatch.GetTimestamp() + LeaseTicks;
+            }
+        }
+
+        public static void Invalidate()
+        {
+            lock (Gate)
+            {
+                eligible = false;
+                expiresAt = 0;
+            }
+        }
+
+        public static bool IsRendering(bool overlayEnabled, bool targetActive, string selectedModelId)
+        {
+            if (!overlayEnabled || !targetActive) return false;
+
+            lock (Gate)
+            {
+                if (!eligible ||
+                    !String.Equals(modelId, selectedModelId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (expiresAt == 0 || Stopwatch.GetTimestamp() >= expiresAt)
+                {
+                    expiresAt = 0;
+                    return false;
+                }
+
+                return true;
+            }
         }
     }
 }

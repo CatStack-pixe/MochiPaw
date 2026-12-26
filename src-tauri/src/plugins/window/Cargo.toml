@@ -26,3 +26,4 @@ tauri-nspanel.workspace = true
 futures-channel = "0.3"
 webview2-com = "0.38"
 windows.workspace = true
+tokio = { version = "1", features = ["net", "io-util", "time"] }

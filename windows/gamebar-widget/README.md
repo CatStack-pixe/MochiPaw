@@ -26,14 +26,29 @@ used.
 
 The widget contains a production Pixi/WebGL Live2D page, motion and expression
 controls, and three bundled modes (`standard`, `keyboard`, `gamepad`). Those
-three packaged model folders are selected by the current model's mode. Custom
-imported model files are not currently streamed into the separately packaged
-widget.
+preset models can run in the widget. For imported models the desktop keeps
+rendering the original model and the widget waits. No custom files are copied.
 
 As in the desktop pet, each mode's `resources/background.png` (the desk with its
 mouse pad, keyboard or gamepad) is drawn under the Live2D model in a box that
 keeps the model's aspect ratio. The pressed-key highlight images are not shown,
 because the widget does not receive keyboard, mouse or gamepad events.
+
+## Desktop handoff and fallback
+
+The desktop keeps rendering until the visible widget reports frames for the
+active preset. A heartbeat is sent every 500 ms while frames are produced and
+expires after two seconds. Closing or hiding the widget, changing models,
+losing WebGL or losing the bridge invalidates that handoff. The desktop then
+restores its normal WebView2 memory target and reloads Live2D. The desktop
+uses one async pipe exchange per poll with a two-second deadline.
+
+On Windows, test a matching windowed game, a pinned widget and each 60/90/120
+FPS setting. Hide and reopen the widget, stop and restart the bridge, alt-tab
+away and back, switch to a custom model, then disable overlay mode. Check that
+the desktop returns to the original frame and the pet never stays missing.
+Use the RAM/GPU validation guide for before-and-after measurements. A successful
+bridge response alone does not prove the model is rendering.
 
 ## Standalone preview
 

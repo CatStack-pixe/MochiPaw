@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.AppService;
+using Windows.Foundation;
 using Windows.Foundation.Collections;
 
 namespace MochiPaw.GameBarBridge;
@@ -11,6 +12,7 @@ internal static class Program
 {
     private const string PipeName = "MochiPaw.GameBarOverlay";
     private const string AppServiceName = "com.catstack.mochipaw.overlay";
+    private static readonly TimeSpan AppServiceTimeout = TimeSpan.FromSeconds(2);
     private static readonly CancellationTokenSource Shutdown = new();
 
     private static async Task<int> Main()
@@ -77,7 +79,12 @@ internal static class Program
                 PackageFamilyName = Package.Current.Id.FamilyName,
             };
 
-            var connectionStatus = await connection.OpenAsync();
+            // A hung Game Bar service must not hold the desktop pipe ACK open.
+            // Disposing this connection when the timeout unwinds also asks WinRT
+            // to cancel the outstanding AppService operation.
+            var connectionStatus = await AwaitAppServiceOperationAsync(
+                connection.OpenAsync(),
+                "open");
             if (connectionStatus != AppServiceConnectionStatus.Success)
             {
                 return new Dictionary<string, object?>
@@ -87,7 +94,9 @@ internal static class Program
                 };
             }
 
-            var response = await connection.SendMessageAsync(request);
+            var response = await AwaitAppServiceOperationAsync(
+                connection.SendMessageAsync(request),
+                "send");
             if (response.Status != AppServiceResponseStatus.Success)
             {
                 return new Dictionary<string, object?>
@@ -106,6 +115,27 @@ internal static class Program
                 ["accepted"] = false,
                 ["error"] = error.Message,
             };
+        }
+    }
+
+    private static async Task<T> AwaitAppServiceOperationAsync<T>(
+        IAsyncOperation<T> operation,
+        string operationName)
+    {
+        var task = Task.Run(async () => await operation);
+        try
+        {
+            return await task.WaitAsync(AppServiceTimeout);
+        }
+        catch (TimeoutException)
+        {
+            operation.Cancel();
+            _ = task.ContinueWith(
+                completed => _ = completed.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw new TimeoutException($"Game Bar AppService {operationName} timed out.");
         }
     }
 
