@@ -71,7 +71,7 @@ libc = "0.2"
 evdev = "0.13"
 
 [target."cfg(target_os = \"windows\")".dependencies]
-windows = { workspace = true, features = ["Win32_System_Kernel", "Win32_System_IO", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
+windows = { workspace = true, features = ["ApplicationModel", "Storage", "Storage_Search", "Win32_System_Kernel", "Win32_System_IO", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
 winreg = "0.55"
 
 [target."cfg(target_os = \"macos\")".dependencies]

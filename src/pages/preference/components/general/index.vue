@@ -6,13 +6,14 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { message, Switch } from 'antdv-next'
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { useAutostart } from '@/composables/useAutostart'
 import { useGeneralStore } from '@/stores/general'
 import { logError } from '@/utils/diagnostics'
+import { isStorePackage } from '@/utils/distribution'
 import { isLinux, isMac, isWindows } from '@/utils/platform'
 
 import Language from './components/language/index.vue'
@@ -22,6 +23,8 @@ import ThemeMode from './components/theme-mode/index.vue'
 import WindowsPermissions from './components/windows-permissions/index.vue'
 
 const generalStore = useGeneralStore()
+// Store installs are updated by Microsoft Store and cannot relaunch elevated.
+const storePackage = ref(false)
 
 const { enabled, loading, ready, refresh, setEnabled } = useAutostart((value) => {
   generalStore.app.autostart = value
@@ -34,6 +37,7 @@ function reportAutostartError(error: unknown) {
 
 onMounted(() => {
   void refresh().catch(reportAutostartError)
+  void isStorePackage().then(value => storePackage.value = value)
 })
 
 // Preferences is hidden and reused, so mounting alone misses Task Manager
@@ -50,7 +54,7 @@ function changeAutostart(value: boolean | string | number) {
 <template>
   <MacosPermissions v-if="isMac" />
 
-  <WindowsPermissions v-if="isWindows" />
+  <WindowsPermissions v-if="isWindows && !storePackage" />
 
   <ProList
     v-if="isLinux"
@@ -90,7 +94,10 @@ function changeAutostart(value: boolean | string | number) {
     <Language />
   </ProList>
 
-  <ProList :title="$t('pages.preference.general.labels.updateSettings')">
+  <ProList
+    v-if="!storePackage"
+    :title="$t('pages.preference.general.labels.updateSettings')"
+  >
     <ProListItem :title="$t('pages.preference.general.labels.autoCheckUpdate')">
       <Switch v-model:checked="generalStore.update.autoCheck" />
     </ProListItem>

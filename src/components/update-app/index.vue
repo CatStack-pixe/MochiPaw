@@ -21,6 +21,7 @@ import { useTauriListen } from '@/composables/useTauriListen'
 import { GITHUB_LINK, INVOKE_KEY, LISTEN_KEY } from '@/constants'
 import { showWindow } from '@/plugins/window'
 import { logError, logInfo, logStep, logWarn } from '@/utils/diagnostics'
+import { isStorePackage } from '@/utils/distribution'
 import { runAfterSavingPersistentStores } from '@/utils/persistence'
 import { setPreferenceCloseBlocked } from '@/utils/preferenceWindow'
 import {
@@ -109,6 +110,12 @@ const installManually = computed(() => state.capability?.installStrategy === 'ma
 
 async function checkUpdate(visibleMessage = false) {
   if (state.downloading) return
+
+  if (await isStorePackage()) {
+    logInfo('[update] skipped check for a Microsoft Store install', { visibleMessage })
+    if (visibleMessage) message.info({ key: MESSAGE_KEY, content: t('components.updateApp.hints.storeUpdates') })
+    return
+  }
 
   const operationGeneration = updateOperationGate.capture()
   logStep('update', 'check started', { visibleMessage, operationGeneration })

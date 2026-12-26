@@ -12,6 +12,7 @@ pub mod installer_data;
 pub mod linux_input;
 #[cfg(target_os = "linux")]
 pub mod linux_session;
+pub mod package_identity;
 mod preference_window;
 mod utils;
 mod webview_storage;

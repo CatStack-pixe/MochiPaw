@@ -492,6 +492,7 @@
         "checkingUpdates": "正在检查更新...",
         "alreadyLatest": "当前已是最新版本🎉",
         "manualInstall": "此安装包需要从 GitHub Releases 手动更新。",
+        "storeUpdates": "MochiPaw 通过 Microsoft Store 安装，更新会由 Microsoft Store 自动完成。",
         "checkFailed": "检查更新失败：{error}",
         "updateFailed": "更新失败：{error}"
       },

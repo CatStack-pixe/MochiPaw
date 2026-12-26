@@ -12,6 +12,9 @@ pub async fn get_autostart_enabled(app: tauri::AppHandle) -> Result<bool, String
         let _guard = AUTOSTART_LOCK.lock().map_err(|error| error.to_string())?;
         #[cfg(target_os = "windows")]
         {
+            if crate::package_identity::is_packaged() {
+                return startup_task::is_enabled();
+            }
             windows::with_registration(&app, |registration| registration.is_enabled())
         }
         #[cfg(not(target_os = "windows"))]
@@ -32,6 +35,9 @@ pub async fn set_autostart_enabled(app: tauri::AppHandle, enabled: bool) -> Resu
         let _guard = AUTOSTART_LOCK.lock().map_err(|error| error.to_string())?;
         #[cfg(target_os = "windows")]
         {
+            if crate::package_identity::is_packaged() {
+                return startup_task::set_enabled(enabled);
+            }
             windows::with_registration(&app, |registration| registration.set_enabled(enabled))
         }
         #[cfg(not(target_os = "windows"))]
@@ -61,12 +67,73 @@ pub fn repair_existing_entry(app: &tauri::AppHandle) -> Result<(), String> {
     let _guard = AUTOSTART_LOCK.lock().map_err(|error| error.to_string())?;
     #[cfg(target_os = "windows")]
     {
+        // Windows keeps a package's startup task pointed at the current version.
+        if crate::package_identity::is_packaged() {
+            return Ok(());
+        }
         windows::with_registration(app, |registration| registration.repair_existing())
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = app;
         Ok(())
+    }
+}
+
+/// A Microsoft Store install cannot use the Run key: its registry writes are
+/// virtualized and its executable must be activated through the package.
+/// The manifest declares a `windows.startupTask` with this id instead.
+#[cfg(target_os = "windows")]
+mod startup_task {
+    use windows::{
+        ApplicationModel::{StartupTask, StartupTaskState},
+        core::HSTRING,
+    };
+
+    const TASK_ID: &str = "MochiPawStartup";
+
+    fn task() -> Result<StartupTask, String> {
+        StartupTask::GetAsync(&HSTRING::from(TASK_ID))
+            .and_then(|operation| operation.get())
+            .map_err(|error| format!("The Windows startup task is unavailable: {error}"))
+    }
+
+    fn state(task: &StartupTask) -> Result<StartupTaskState, String> {
+        task.State().map_err(|error| error.to_string())
+    }
+
+    fn enabled(state: StartupTaskState) -> bool {
+        state == StartupTaskState::Enabled || state == StartupTaskState::EnabledByPolicy
+    }
+
+    pub(super) fn is_enabled() -> Result<bool, String> {
+        Ok(enabled(state(&task()?)?))
+    }
+
+    pub(super) fn set_enabled(requested: bool) -> Result<bool, String> {
+        let task = task()?;
+        let actual = if requested {
+            task.RequestEnableAsync()
+                .and_then(|operation| operation.get())
+                .map_err(|error| error.to_string())?
+        } else {
+            if state(&task)? != StartupTaskState::EnabledByPolicy {
+                task.Disable().map_err(|error| error.to_string())?;
+            }
+            state(&task)?
+        };
+        if enabled(actual) == requested {
+            return Ok(requested);
+        }
+        Err(match actual {
+            StartupTaskState::DisabledByUser => {
+                "Startup for MochiPaw was turned off in Windows. Turn it on in Settings > Apps > Startup.".into()
+            }
+            StartupTaskState::DisabledByPolicy | StartupTaskState::EnabledByPolicy => {
+                "Startup for MochiPaw is managed by your organization's policy.".into()
+            }
+            _ => "Autostart verification failed after update".into(),
+        })
     }
 }
 

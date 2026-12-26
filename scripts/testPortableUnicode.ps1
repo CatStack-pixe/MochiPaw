@@ -45,6 +45,7 @@ try {
   New-Item -ItemType Directory -Path $scriptDirectory, $assetDirectory, $modelAssetDirectory, $cliDirectory -Force | Out-Null
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'package.json') -Destination $testRoot
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'scripts\packagePortable.mjs') -Destination $scriptDirectory
+  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'scripts\windowsAppStage.mjs') -Destination $scriptDirectory
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'src-tauri\tauri.conf.json') -Destination $tauriDirectory
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'src-tauri\assets\tray.png') -Destination $assetDirectory
 

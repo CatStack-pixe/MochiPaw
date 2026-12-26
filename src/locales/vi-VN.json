@@ -478,6 +478,7 @@
         "checkingUpdates": "Đang kiểm tra cập nhật...",
         "alreadyLatest": "Bạn đang dùng phiên bản mới nhất 🎉",
         "manualInstall": "Gói này phải được cập nhật thủ công từ GitHub Releases.",
+        "storeUpdates": "MochiPaw được cài đặt từ Microsoft Store, nơi tự động cài đặt các bản cập nhật.",
         "checkFailed": "Không thể kiểm tra cập nhật: {error}",
         "updateFailed": "Không thể áp dụng bản cập nhật: {error}"
       },

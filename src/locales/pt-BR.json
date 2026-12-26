@@ -478,6 +478,7 @@
         "checkingUpdates": "Verificando atualizações...",
         "alreadyLatest": "Você já está na versão mais recente 🎉",
         "manualInstall": "Este pacote deve ser atualizado manualmente pelo GitHub Releases.",
+        "storeUpdates": "O MochiPaw foi instalado pela Microsoft Store, que instala as atualizações automaticamente.",
         "checkFailed": "Não foi possível verificar atualizações: {error}",
         "updateFailed": "Não foi possível aplicar a atualização: {error}"
       },

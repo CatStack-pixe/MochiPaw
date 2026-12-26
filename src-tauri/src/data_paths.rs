@@ -41,9 +41,19 @@ impl DataPaths {
         let parent = executable.parent().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "Missing executable directory")
         })?;
-        Ok(Self {
-            root: parent.join("data"),
-        })
+        Self::at(parent.join("data"))
+    }
+
+    /// Use `root` itself as the data directory, e.g. an MSIX package's
+    /// LocalState folder, whose install directory is read-only.
+    pub fn at(root: PathBuf) -> io::Result<Self> {
+        if !root.is_absolute() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "The data directory must be absolute",
+            ));
+        }
+        Ok(Self { root })
     }
 
     pub fn root(&self) -> &Path {
@@ -156,11 +166,23 @@ pub fn windows_data_paths() -> Result<&'static DataPaths, String> {
     static PATHS: OnceLock<Result<DataPaths, String>> = OnceLock::new();
     PATHS
         .get_or_init(|| {
-            let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-            let paths = DataPaths::for_executable(&executable).map_err(|error| error.to_string())?;
+            // A Microsoft Store install cannot write beside its executable.
+            let packaged = crate::package_identity::is_packaged();
+            let paths = if packaged {
+                DataPaths::at(crate::package_identity::local_state_directory()?)
+            } else {
+                let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+                DataPaths::for_executable(&executable)
+            }
+            .map_err(|error| error.to_string())?;
+            let repair = if packaged {
+                "Close MochiPaw and reset or reinstall it from Microsoft Store."
+            } else {
+                "For an installed copy, close MochiPaw and repair it with the latest installer from your Windows account. For a portable copy, use a directory writable by your account."
+            };
             paths.prepare().map_err(|error| {
                 format!(
-                    "The application data directory is not usable:\n{}\n\n{error}\n\nFor an installed copy, close MochiPaw and repair it with the latest installer from your Windows account. For a portable copy, use a directory writable by your account. Existing data has not been moved or deleted.",
+                    "The application data directory is not usable:\n{}\n\n{error}\n\n{repair} Existing data has not been moved or deleted.",
                     paths.root().display()
                 )
             })?;
@@ -279,5 +301,17 @@ mod tests {
     #[test]
     fn relative_executable_paths_are_rejected() {
         assert!(DataPaths::for_executable(Path::new("MochiPaw.exe")).is_err());
+    }
+
+    #[test]
+    fn explicit_root_is_used_as_is_and_must_be_absolute() {
+        let fixture = Fixture::new();
+        let local_state = fixture.0.join("LocalState");
+        let paths = DataPaths::at(local_state.clone()).unwrap();
+        paths.prepare().unwrap();
+        assert_eq!(paths.root(), local_state);
+        assert!(local_state.join(MANIFEST).is_file());
+        assert!(paths.pinia().starts_with(&local_state));
+        assert!(DataPaths::at(PathBuf::from("LocalState")).is_err());
     }
 }

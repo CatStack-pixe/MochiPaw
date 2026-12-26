@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 InfinityXCat
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// Prepares Package.appxmanifest for a Microsoft Store upload build: checks the
+// Prepares an MSIX manifest for a Microsoft Store upload build: checks the
 // version format Partner Center accepts and swaps in the reserved identity.
+// Used for the Game Bar widget (GAMEBAR_STORE_*) and the desktop app
+// (MOCHIPAW_STORE_*), which are separate Partner Center products.
 
-const STORE_ENV = {
-  name: 'GAMEBAR_STORE_IDENTITY_NAME',
-  publisher: 'GAMEBAR_STORE_PUBLISHER',
-  publisherDisplayName: 'GAMEBAR_STORE_PUBLISHER_DISPLAY_NAME',
-  displayName: 'GAMEBAR_STORE_DISPLAY_NAME',
+function storeEnvironmentNames(prefix) {
+  return {
+    name: `${prefix}_IDENTITY_NAME`,
+    publisher: `${prefix}_PUBLISHER`,
+    publisherDisplayName: `${prefix}_PUBLISHER_DISPLAY_NAME`,
+    displayName: `${prefix}_DISPLAY_NAME`,
+  }
 }
 
 export function xmlEscape(value) {
@@ -26,7 +30,8 @@ export function xmlEscape(value) {
  * Returns undefined when none of the identity variables are set, so CI can
  * still exercise the Store build before a product has been reserved.
  */
-export function readStoreIdentity(env) {
+export function readStoreIdentity(env, prefix = 'GAMEBAR_STORE') {
+  const STORE_ENV = storeEnvironmentNames(prefix)
   const value = key => env[STORE_ENV[key]]?.trim() ?? ''
   const identity = {
     name: value('name'),
