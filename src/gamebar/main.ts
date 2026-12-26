@@ -30,9 +30,11 @@ const status = document.querySelector<HTMLOutputElement>('#status')!
 const motionButton = document.querySelector<HTMLButtonElement>('#motion')!
 const expressionButton = document.querySelector<HTMLButtonElement>('#expression')!
 const app = new Application()
+const contextEvents = new AbortController()
 
 let sprite: Live2DSprite | undefined
 let modelReady = false
+let contextLost = false
 // Unscaled model size, measured when the model becomes ready, as the desktop pet does.
 let modelSize: { width: number, height: number } | undefined
 let loadGeneration = 0
@@ -56,6 +58,7 @@ interface WidgetHostMessage {
 }
 
 function handleWidgetHostMessage(message: WidgetHostMessage) {
+  if (contextLost) return
   if (message.type === 'set-overlay-fps' && [60, 90, 120].includes(message.targetFPS ?? -1)) {
     targetFPS = message.targetFPS as TargetFPS
     app.ticker.maxFPS = targetFPS
@@ -257,13 +260,23 @@ async function initialize() {
   window.addEventListener('message', (event: MessageEvent<WidgetHostMessage>) => {
     handleWidgetHostMessage(event.data)
   })
-  canvas.addEventListener('webglcontextlost', () => {
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    contextLost = true
+    loadGeneration += 1
     modelReady = false
     app.stop()
     sendToWidgetHost({ type: 'render-failed', modelId })
-  })
+  }, { signal: contextEvents.signal })
+
+  // Recreate Pixi and Cubism together so no stale GPU handles survive.
+  // The host replays visibility, model and FPS on the next widget-ready.
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (contextLost) window.location.reload()
+  }, { once: true, signal: contextEvents.signal })
 
   await loadModel(modelId)
+  if (contextLost) return
   app.stop()
   sendToWidgetHost({ type: 'widget-ready', targetFPS })
 }
@@ -279,6 +292,8 @@ function sendToWidgetHost(message: Record<string, unknown>) {
 }
 
 window.addEventListener('beforeunload', () => {
+  // Pixi can emit context loss while destroying its already stopped ticker.
+  contextEvents.abort()
   loadGeneration += 1
   modelReady = false
   sendToWidgetHost({ type: 'model-unloaded', modelId })

@@ -9,7 +9,7 @@ import { resolve, sep } from 'node:path'
 export async function checkGameBar(browser, evidence) {
   const page = await browser.newPage({ viewport: { width: 700, height: 460 } })
   const errors = []
-  page.on('pageerror', error => errors.push(String(error)))
+  page.on('pageerror', error => errors.push(error.stack ?? String(error)))
   await page.route('https://mochipaw.local/**', async (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(1))
     const preset = path.startsWith('gamebar-assets/models/')
@@ -51,10 +51,35 @@ export async function checkGameBar(browser, evidence) {
     assert.equal(await page.evaluate(() => window.widgetEvents.length), count)
     await post({ type: 'set-visible', visible: true })
     await page.waitForFunction(n => window.widgetEvents.slice(n).some(e => e.type === 'render-heartbeat'), count)
-    await page.evaluate(() => document.querySelector('#pet').dispatchEvent(new Event('webglcontextlost')))
+    await page.evaluate(() => {
+      const canvas = document.querySelector('#pet')
+      const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
+      window.loss = gl.getExtension('WEBGL_lose_context')
+      window.loss.loseContext()
+    })
     await page.waitForFunction(() => window.widgetEvents.at(-1).type === 'render-failed')
+    const failedCount = await page.evaluate(() => window.widgetEvents.length)
+    await post({ type: 'set-visible', visible: true })
+    await page.waitForTimeout(650)
+    assert.equal(await page.evaluate(() => window.widgetEvents.length), failedCount)
+
+    // The widget rebuilds its page on restore. Replay the host's settings
+    // only once the new page is ready, as MainPage.xaml.cs does.
+    await Promise.all([
+      page.waitForEvent('domcontentloaded', { timeout: 10000 }),
+      page.evaluate(() => window.loss.restoreContext()),
+    ])
+    await page.waitForFunction(() => window.widgetEvents.some(e => e.type === 'widget-ready'))
+    await post({ type: 'set-visible', visible: true })
+    await post({ type: 'set-overlay-fps', targetFPS: 120 })
+    await post({ type: 'set-model', modelId: 'gamepad' })
+    await page.waitForFunction(() => {
+      const events = window.widgetEvents
+      return events.some(e => e.type === 'render-heartbeat' && e.modelId === 'gamepad' && e.frames > 0)
+        && events.some(e => e.type === 'fps-stat' && e.targetFPS === 120)
+    })
     assert.deepEqual(errors, [])
-    console.log('Game Bar passed for all three presets, pause/resume and context loss')
+    console.log('Game Bar passed for all three presets, pause/resume and WebGL recovery')
   } finally {
     await page.close()
   }

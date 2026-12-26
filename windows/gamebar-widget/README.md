@@ -42,6 +42,9 @@ expires after two seconds. Closing or hiding the widget, changing models,
 losing WebGL or losing the bridge invalidates that handoff. The desktop then
 restores its normal WebView2 memory target and reloads Live2D. The desktop
 uses one async pipe exchange per poll with a two-second deadline.
+When WebGL returns, the widget reloads its local page and receives the current
+model, visibility and frame cap from the host. The desktop waits for fresh
+frames before handing rendering back.
 
 On Windows, test a matching windowed game, a pinned widget and each 60/90/120
 FPS setting. Hide and reopen the widget, stop and restart the bridge, alt-tab
