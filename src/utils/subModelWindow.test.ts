@@ -81,17 +81,22 @@ it('creates Windows submodels natively without requiring a JavaScript created ev
   assert.equal(calls.some(call => call.command === 'plugin:window|show'), true)
 })
 
-it('retains the normal webview constructor on other platforms', async (context) => {
-  const calls = mockRuntime(context, 'linux')
+for (const os of ['linux', 'macos']) {
+  it(`configures submodel workspace visibility for ${os}`, async (context) => {
+    const calls = mockRuntime(context, os)
 
-  const window = await openSubModelWindow(instance)
+    const window = await openSubModelWindow(instance)
 
-  assert.equal(window?.label, 'sub-model-test-instance')
-  const options = calls.find(call => call.command === 'plugin:webview|create_webview_window')?.args.options
-  assert.equal((options as { url: string }).url, 'index.html/#/sub-model?instance=test-instance')
-  assert.equal(Object.keys(options as object).includes('dataDirectory'), false)
-  assert.equal(calls.some(call => call.command === 'create_sub_model_window'), false)
-})
+    assert.equal(window?.label, 'sub-model-test-instance')
+    const options = calls.find(call => call.command === 'plugin:webview|create_webview_window')?.args.options as Record<string, unknown>
+    assert.equal(options.url, 'index.html/#/sub-model?instance=test-instance')
+    assert.equal(options.visibleOnAllWorkspaces, os === 'macos')
+    assert.equal(options.skipTaskbar, true)
+    assert.equal(options.alwaysOnTop, instance.window.alwaysOnTop)
+    assert.equal('dataDirectory' in options, false)
+    assert.equal(calls.some(call => call.command === 'create_sub_model_window'), false)
+  })
+}
 
 it('propagates native creation failures without using a default-directory fallback', async (context) => {
   const calls = mockRuntime(context, 'windows', {

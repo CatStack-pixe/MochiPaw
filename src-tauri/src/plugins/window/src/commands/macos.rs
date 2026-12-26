@@ -4,7 +4,7 @@
 #![allow(deprecated)]
 use crate::MAIN_WINDOW_LABEL;
 use tauri::{AppHandle, Runtime, WebviewWindow, command};
-use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel};
+use tauri_nspanel::{ManagerExt, PanelLevel};
 
 use super::WebviewMemoryTarget;
 
@@ -29,28 +29,8 @@ fn set_macos_panel<R: Runtime>(
         let _ = app_handle.run_on_main_thread(move || {
             if let Ok(panel) = app_handle_clone.get_webview_panel(MAIN_WINDOW_LABEL) {
                 match status {
-                    MacOSPanelStatus::Show => {
-                        panel.show();
-
-                        panel.set_collection_behavior(
-                            CollectionBehavior::new()
-                                .stationary()
-                                .can_join_all_spaces()
-                                .full_screen_auxiliary()
-                                .into(),
-                        );
-                    }
-                    MacOSPanelStatus::Hide => {
-                        panel.hide();
-
-                        panel.set_collection_behavior(
-                            CollectionBehavior::new()
-                                .stationary()
-                                .move_to_active_space()
-                                .full_screen_auxiliary()
-                                .into(),
-                        );
-                    }
+                    MacOSPanelStatus::Show => panel.show(),
+                    MacOSPanelStatus::Hide => panel.hide(),
                     MacOSPanelStatus::SetAlwaysOnTop(always_on_top) => {
                         if always_on_top {
                             panel.set_level(PanelLevel::Dock.value());
