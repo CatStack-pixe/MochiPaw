@@ -2,6 +2,11 @@
 // SPDX-FileCopyrightText: 2026 InfinityXCat
 // SPDX-License-Identifier: MIT AND PolyForm-Noncommercial-1.0.0
 
+#[cfg(any(windows, test))]
+mod dualsense;
+#[cfg(windows)]
+mod raw_input;
+
 use gilrs::{EventType, Gilrs};
 use serde::Serialize;
 use std::{
@@ -75,7 +80,25 @@ pub async fn start_gamepad_listing<R: Runtime>(app_handle: AppHandle<R>) -> Resu
 
 fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gilrs, session: u64) {
     info!(target: "mochi_paw::gamepad", "gamepad listener thread started session={session}");
+    #[cfg(windows)]
+    let mut dualsense = raw_input::Listener::start(session).unwrap_or_else(|error| {
+        warn!(target: "mochi_paw::gamepad", "DualSense USB input unavailable, keeping XInput: {error}");
+        None
+    });
+    let emit = |gamepad_event: GamepadEvent| {
+        if !is_session_active(session) {
+            return;
+        }
+        if let Err(error) = app_handle.emit_to("main", "gamepad-changed", &gamepad_event) {
+            warn!(target: "mochi_paw::gamepad", "failed to emit gamepad event kind={:?}: {error}", gamepad_event.kind);
+        }
+    };
     while is_session_active(session) {
+        #[cfg(windows)]
+        if let Some(listener) = dualsense.as_mut() {
+            listener.poll(emit);
+        }
+
         let mut received_event = false;
 
         while let Some(event) = gilrs.next_event() {
@@ -95,9 +118,7 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
                 _ => continue,
             };
 
-            if let Err(error) = app_handle.emit_to("main", "gamepad-changed", &gamepad_event) {
-                warn!(target: "mochi_paw::gamepad", "failed to emit gamepad event kind={:?}: {error}", gamepad_event.kind);
-            }
+            emit(gamepad_event);
         }
 
         if !received_event {
