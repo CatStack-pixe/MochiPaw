@@ -23,8 +23,8 @@ that exposes the same physical device as a second virtual controller.
    plug in the pad, focus another application and press Cross, Circle, Square
    and Triangle. Check for South, East, West and North respectively.
 2. Hold a diagonal on the D-pad, roll to a single direction, then release.
-   The two highlights should reduce to one and then disappear. Try both
-   shoulder buttons, analog triggers and stick clicks.
+   The bundled model shows one image per hand. Check that the remaining
+   direction is shown, then clears. Try both shoulders, triggers and stick clicks.
 3. Sweep both sticks in all four directions. Verify correct Y orientation
    and no drift at rest. Unplug while holding a button and a stick off-center.
    Both the button and the axis should return to neutral.
@@ -38,3 +38,6 @@ that exposes the same physical device as a second virtual controller.
 7. Hold South on two controllers. Release one or disconnect it, and check
    that South stays highlighted until the other pad releases it. Repeat
    with opposite stick directions and confirm the held direction returns.
+8. Hold a button and tilt a stick while switching between two gamepad models
+   or returning from a Game Bar handoff. Check that both inputs reappear on
+   the desktop without having to release and press again.

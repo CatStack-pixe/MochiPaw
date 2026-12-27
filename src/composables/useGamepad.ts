@@ -15,6 +15,7 @@ import type { GamepadInputEvent } from '@/utils/subModelRuntime'
 import { INVOKE_KEY, LISTEN_KEY } from '@/constants'
 import { useModelStore } from '@/stores/model'
 import { logError, logInfo } from '@/utils/diagnostics'
+import { restoreHeldGamepadInputs } from '@/utils/gamepadRestore'
 import live2d from '@/utils/live2d'
 
 import { useModel } from './useModel'
@@ -165,7 +166,17 @@ export function useGamepad(options: UseGamepadOptions = {}) {
     })
   }
 
+  function restoreInputState() {
+    if (!enabled.value) return
+    restoreHeldGamepadInputs(pressedButtons, sticks, {
+      press: handlePress,
+      axis: handleAxisChange,
+      show: id => live2d.setParameterValue(id, true),
+    })
+  }
+
   return {
+    restoreInputState,
     handleInputEvent,
     resetInputState,
     stickActive,

@@ -178,7 +178,12 @@ const { getBaseMenu, getExitMenu } = useAppMenu({
 const backgroundImagePath = ref<string>()
 const live2dCanvas = ref<HTMLCanvasElement | null>(null)
 const gameModeActive = ref(false)
-const { stickActive, handleInputEvent: handleGamepadInputEvent, resetInputState: resetGamepadInputState } = useGamepad({
+const {
+  stickActive,
+  handleInputEvent: handleGamepadInputEvent,
+  resetInputState: resetGamepadInputState,
+  restoreInputState: restoreGamepadInputState,
+} = useGamepad({
   currentModel: activeModel,
   mouseMirror: computed(() => appearanceSettings.value.mouseMirror),
   mouseMirrorY: computed(() => appearanceSettings.value.mouseMirrorY ?? false),
@@ -712,6 +717,9 @@ async function loadModel(model: Model, canvas: HTMLCanvasElement, loadTrigger: n
           type: group.type,
         })
       }
+    }
+    if (loadVersion === currentModelLoadVersion && !gamebarRendererSuspended.value && model.mode === 'gamepad') {
+      restoreGamepadInputState()
     }
     logInfo('[model-load] completed', modelContext)
   } catch (error) {
