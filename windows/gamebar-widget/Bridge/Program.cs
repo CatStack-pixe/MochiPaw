@@ -1,9 +1,6 @@
-using System.IO.Pipes;
-using System.Text;
 using System.Text.Json;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.AppService;
-using Windows.Foundation;
 using Windows.Foundation.Collections;
 
 namespace MochiPaw.GameBarBridge;
@@ -12,7 +9,8 @@ internal static class Program
 {
     private const string PipeName = "MochiPaw.GameBarOverlay";
     private const string AppServiceName = "com.catstack.mochipaw.overlay";
-    private static readonly TimeSpan AppServiceTimeout = TimeSpan.FromSeconds(2);
+    // Leave headroom for the desktop's two-second pipe deadline.
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(1500);
     private static readonly CancellationTokenSource Shutdown = new();
 
     private static async Task<int> Main()
@@ -30,23 +28,7 @@ internal static class Program
         {
             try
             {
-                await using var pipe = new NamedPipeServerStream(
-                    PipeName,
-                    PipeDirection.InOut,
-                    maxNumberOfServerInstances: 1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync(Shutdown.Token);
-
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
-                await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true)
-                {
-                    AutoFlush = true,
-                };
-
-                var line = await reader.ReadLineAsync(Shutdown.Token);
-                var response = await ForwardToWidgetAsync(line);
-                await writer.WriteLineAsync(JsonSerializer.Serialize(response));
+                await PipeExchange.ServeOnceAsync(PipeName, ForwardToWidgetAsync, RequestTimeout, Shutdown.Token);
             }
             catch (OperationCanceledException) when (Shutdown.IsCancellationRequested)
             {
@@ -62,7 +44,7 @@ internal static class Program
         return 0;
     }
 
-    private static async Task<Dictionary<string, object?>> ForwardToWidgetAsync(string? line)
+    private static async Task<Dictionary<string, object?>> ForwardToWidgetAsync(string line, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(line))
         {
@@ -79,12 +61,7 @@ internal static class Program
                 PackageFamilyName = Package.Current.Id.FamilyName,
             };
 
-            // A hung Game Bar service must not hold the desktop pipe ACK open.
-            // Disposing this connection when the timeout unwinds also asks WinRT
-            // to cancel the outstanding AppService operation.
-            var connectionStatus = await AwaitAppServiceOperationAsync(
-                connection.OpenAsync(),
-                "open");
+            var connectionStatus = await connection.OpenAsync().AsTask(token).WaitAsync(token);
             if (connectionStatus != AppServiceConnectionStatus.Success)
             {
                 return new Dictionary<string, object?>
@@ -94,9 +71,8 @@ internal static class Program
                 };
             }
 
-            var response = await AwaitAppServiceOperationAsync(
-                connection.SendMessageAsync(request),
-                "send");
+            token.ThrowIfCancellationRequested();
+            var response = await connection.SendMessageAsync(request).AsTask(token).WaitAsync(token);
             if (response.Status != AppServiceResponseStatus.Success)
             {
                 return new Dictionary<string, object?>
@@ -108,34 +84,13 @@ internal static class Program
 
             return response.Message.ToDictionary(pair => pair.Key, pair => (object?)pair.Value);
         }
-        catch (Exception error)
+        catch (Exception error) when (!token.IsCancellationRequested)
         {
             return new Dictionary<string, object?>
             {
                 ["accepted"] = false,
                 ["error"] = error.Message,
             };
-        }
-    }
-
-    private static async Task<T> AwaitAppServiceOperationAsync<T>(
-        IAsyncOperation<T> operation,
-        string operationName)
-    {
-        var task = Task.Run(async () => await operation);
-        try
-        {
-            return await task.WaitAsync(AppServiceTimeout);
-        }
-        catch (TimeoutException)
-        {
-            operation.Cancel();
-            _ = task.ContinueWith(
-                completed => _ = completed.Exception,
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            throw new TimeoutException($"Game Bar AppService {operationName} timed out.");
         }
     }
 

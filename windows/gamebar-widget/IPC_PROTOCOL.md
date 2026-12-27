@@ -29,6 +29,12 @@ the model and FPS preference, clears stale game activity and drops the
 previous rendering acknowledgement. A new connection must receive fresh
 frames before the desktop releases its renderer.
 
+The bridge accepts one newline-terminated UTF-8 JSON request per connection
+(up to 64 KiB including the newline). After connection it allows 1.5 seconds
+total to read, forward and reply, within the desktop's two-second deadline.
+Incomplete requests are discarded. A stalled client cannot hold the only
+pipe instance indefinitely.
+
 The bridge must not expose a network listener. It is packaged with the widget
 and the named pipe accepts only clients running as the current Windows user.
 Game Bar itself owns pinning and click-through state; the desktop app cannot
