@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 InfinityXCat
 // SPDX-License-Identifier: MIT AND PolyForm-Noncommercial-1.0.0
 
+mod controls;
 #[cfg(any(windows, test))]
 mod dualsense;
 #[cfg(windows)]
 mod raw_input;
 
+use controls::{Controls, Source};
 use gilrs::{EventType, Gilrs};
 use serde::Serialize;
 use std::{
@@ -28,7 +30,7 @@ static LISTENER_DEMANDS: LazyLock<Mutex<HashSet<String>>> =
 
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(8);
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Hash)]
 pub enum GamepadEventKind {
     ButtonChanged,
     AxisChanged,
@@ -93,10 +95,11 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
             warn!(target: "mochi_paw::gamepad", "failed to emit gamepad event kind={:?}: {error}", gamepad_event.kind);
         }
     };
+    let mut controls = Controls::default();
     while is_session_active(session) {
         #[cfg(windows)]
         if let Some(listener) = dualsense.as_mut() {
-            listener.poll(emit);
+            listener.poll(|id, event| controls.update(Source::DualSense(id), event, emit));
         }
 
         let mut received_event = false;
@@ -104,7 +107,12 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
         while let Some(event) = gilrs.next_event() {
             received_event = true;
 
+            let source = Source::Gilrs(event.id.into());
             let gamepad_event = match event.event {
+                EventType::Disconnected | EventType::Connected => {
+                    controls.disconnect(source, emit);
+                    continue;
+                }
                 EventType::ButtonChanged(button, value, ..) => GamepadEvent {
                     kind: GamepadEventKind::ButtonChanged,
                     name: format!("{:?}", button),
@@ -118,7 +126,7 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
                 _ => continue,
             };
 
-            emit(gamepad_event);
+            controls.update(source, gamepad_event, emit);
         }
 
         if !received_event {

@@ -78,7 +78,7 @@ impl Listener {
         }))
     }
 
-    pub(super) fn poll(&mut self, mut emit: impl FnMut(GamepadEvent)) {
+    pub(super) fn poll(&mut self, mut emit: impl FnMut(isize, GamepadEvent)) {
         let mut msg = MSG::default();
         // Bound each pass so noisy devices cannot starve XInput or shutdown.
         for _ in 0..64 {
@@ -90,7 +90,7 @@ impl Listener {
                 WM_INPUT_DEVICE_CHANGE => {
                     // Also forget cached identity on arrival (handle reuse).
                     if let Some(Some(mut state)) = self.devices.remove(&msg.lParam.0) {
-                        state.apply(State::default(), &mut emit);
+                        state.apply(State::default(), &mut |event| emit(msg.lParam.0, event));
                     }
                 }
                 _ => {}
@@ -102,7 +102,7 @@ impl Listener {
         }
     }
 
-    fn read(&mut self, input: HRAWINPUT, emit: &mut impl FnMut(GamepadEvent)) {
+    fn read(&mut self, input: HRAWINPUT, emit: &mut impl FnMut(isize, GamepadEvent)) {
         let mut packet = Packet::default();
         let mut size = size_of::<Packet>() as u32;
         // SAFETY: Packet has RAWINPUTHEADER alignment and the RAWINPUT/RAWHID
@@ -134,7 +134,7 @@ impl Listener {
         if let Some(state) = state {
             for report in reports.chunks_exact(packet.report_size as usize) {
                 if let Some(next) = State::decode(report) {
-                    state.apply(next, emit);
+                    state.apply(next, &mut |event| emit(handle.0 as isize, event));
                 }
             }
         }

@@ -10,7 +10,11 @@ controllers. DualSense Edge, rumble and adaptive trigger output are outside
 this input path.
 
 The native listener runs only while a pet needs gamepad input. The pets share
-one stream of control names. For a hardware check, turn off remapping software
+one stream of control names. A shared button stays down until the last
+controller releases it. When a stick axis returns to center or a pad disconnects,
+the most recent nonzero value held by another pad takes over on that axis.
+
+For a hardware check, turn off remapping software
 that exposes the same physical device as a second virtual controller.
 
 ## Hardware verification
@@ -31,3 +35,6 @@ that exposes the same physical device as a second virtual controller.
 6. Disconnect USB and pair over Bluetooth. Repeat steps 1–5, including
    turning the pad off while holding a button and reconnecting it. Test
    Bluetooth again after a game enables extended controller features.
+7. Hold South on two controllers. Release one or disconnect it, and check
+   that South stays highlighted until the other pad releases it. Repeat
+   with opposite stick directions and confirm the held direction returns.
