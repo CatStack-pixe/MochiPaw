@@ -193,6 +193,7 @@ export function createMicrophone(adapter: MicrophoneAdapter) {
     } catch (error) {
       if (id !== generation) return
       const name = error instanceof Error ? error.name : ''
+      if (name === 'NotSupportedError') return stop('unsupported')
       if (selected.deviceId && (name === 'OverconstrainedError' || name === 'NotFoundError')) return stop('disconnected')
       stop(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'unavailable')
     }

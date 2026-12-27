@@ -94,7 +94,7 @@ test('stopping during the permission prompt disposes the late stream without sam
 })
 
 test('permission denial is distinct from an absent input device, and does not retry automatically', async () => {
-  for (const [name, expected] of [['NotAllowedError', 'denied'], ['NotFoundError', 'unavailable']]) {
+  for (const [name, expected] of [['NotAllowedError', 'denied'], ['NotFoundError', 'unavailable'], ['NotSupportedError', 'unsupported']]) {
     const { mic, adapter, states } = fixture()
     adapter.request = async () => {
       throw new DOMException('failed', name)

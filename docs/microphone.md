@@ -43,3 +43,14 @@ Use a fresh profile for the initial permission prompt.
    choose **Retry** to resume that device or **Use default** to explicitly
    switch to the system input. Check that plugging in a device alone never
    resumes capture. Turning lip sync off and back on starts with the default.
+
+## Browser regression check
+
+After a frontend build, set `BROWSER_TEST_DIR` to a directory containing
+`node_modules/playwright`, set `BROWSER_CHANNEL=chrome` and run
+`node scripts/rendererSmoke.mjs`. The runner launches a fresh browser with
+synthetic media devices and tests granted and denied access in separate
+contexts. Check for active input, a nonzero mouth signal, device switching
+and stream release. A browser that rejects capture with `NotSupportedError`
+only exercises the unsupported state. Native webview permission prompts and
+physical inputs still need the checks above.

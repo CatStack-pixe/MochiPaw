@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
 
 import { checkGameBar } from './gameBarSmoke.mjs'
+import { checkMicrophone } from './microphoneSmoke.mjs'
 
 const { chromium } = await import(pathToFileURL(resolve(process.env.BROWSER_TEST_DIR, 'node_modules/playwright/index.mjs')))
 const evidence = resolve('renderer-smoke-results')
@@ -25,12 +26,17 @@ server.middlewares.use('/renderer-smoke', (_request, response) => {
   response.setHeader('Content-Type', 'text/html')
   response.end('<html><body><script type="module" src="/scripts/rendererSmoke.entry.ts"></script></body></html>')
 })
+server.middlewares.use('/microphone-smoke', (_request, response) => {
+  response.setHeader('Content-Type', 'text/html')
+  response.end('<html><body></body></html>')
+})
 await server.listen()
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL, args: ['--use-fake-device-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const page = await browser.newPage()
 const errors = []
 page.on('pageerror', error => errors.push(String(error)))
 try {
+  await checkMicrophone(browser, server.resolvedUrls.local[0])
   await page.goto(`${server.resolvedUrls.local[0]}renderer-smoke`)
   await page.waitForFunction(() => typeof window.rendererSmoke === 'function')
   const { results, renderedFrame } = await page.evaluate(() => window.rendererSmoke())
