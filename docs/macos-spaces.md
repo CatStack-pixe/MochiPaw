@@ -9,11 +9,16 @@ exists for MochiPaw, clear it before testing so the app controls each window.
 2. Add a second pet. Switch desktops in both directions and confirm both pets
    remain visible. Hide each one, switch desktops, then show it again. Hidden
    pets must stay hidden until shown, and restored pets must follow both Spaces.
-3. Turn always-on-top off and back on. Check stacking against another window
+3. With both pets always on top, put another app in native full screen.
+   Switch between its Space and a normal desktop. Check that both pets remain
+   visible as the other app gains focus. Hide and reopen the second pet and
+   repeat the switch to verify the recreated window. Preferences should stay
+   on its original desktop.
+4. Turn always-on-top off and back on. Check stacking against another window
    separately from visibility by looking at an unobstructed area of each desktop.
-4. Open Preferences. Confirm it stays on its own desktop. Toggle **Show Taskbar
+5. Open Preferences. Confirm it stays on its own desktop. Toggle **Show Taskbar
    Icon** and confirm the Dock icon changes independently of pet visibility.
-5. Close and reopen Preferences. Repeat the switch after restarting MochiPaw
+6. Close and reopen Preferences. Repeat the switch after restarting MochiPaw
    with a second pet configured to open at launch.
 
 Record the macOS version, chip, monitor arrangement and any failure at each step.

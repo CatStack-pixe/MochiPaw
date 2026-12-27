@@ -98,6 +98,20 @@ for (const os of ['linux', 'macos']) {
   })
 }
 
+it('keeps macOS Spaces enabled when a hidden submodel is recreated without always-on-top', async (context) => {
+  const calls = mockRuntime(context, 'macos')
+  await openSubModelWindow(instance)
+  await hideSubModelWindow(instance.id)
+  await openSubModelWindow({ ...instance, window: { ...instance.window, alwaysOnTop: false } })
+
+  const creations = calls.filter(call => call.command === 'plugin:webview|create_webview_window')
+  assert.equal(creations.length, 2)
+  const options = creations[1].args.options as Record<string, unknown>
+  assert.equal(options.visibleOnAllWorkspaces, true)
+  assert.equal(options.alwaysOnTop, false)
+  assert.equal(options.skipTaskbar, true)
+})
+
 it('propagates native creation failures without using a default-directory fallback', async (context) => {
   const calls = mockRuntime(context, 'windows', {
     beforeCreate: async () => {

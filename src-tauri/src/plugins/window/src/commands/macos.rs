@@ -4,9 +4,38 @@
 #![allow(deprecated)]
 use crate::MAIN_WINDOW_LABEL;
 use tauri::{AppHandle, Runtime, WebviewWindow, command};
-use tauri_nspanel::{ManagerExt, PanelLevel};
+use tauri_nspanel::{
+    ManagerExt, NSWindow, PanelLevel, objc2_app_kit::NSWindowCollectionBehavior as Behavior,
+    objc2_foundation::MainThreadMarker,
+};
 
 use super::WebviewMemoryTarget;
+
+fn submodel_behavior(mut behavior: Behavior) -> Behavior {
+    // AppKit requires mutually exclusive Space and full-screen roles.
+    behavior.remove(
+        Behavior::MoveToActiveSpace | Behavior::FullScreenPrimary | Behavior::FullScreenNone,
+    );
+    behavior.insert(Behavior::CanJoinAllSpaces | Behavior::FullScreenAuxiliary);
+    behavior
+}
+
+// Secondary pets use ordinary NSWindows. Tauri's visibleOnAllWorkspaces only
+// adds CanJoinAllSpaces. Apply the full-screen role on every new webview, since
+// hiding a secondary pet destroys its window.
+pub(crate) fn configure_submodel_spaces<R: Runtime>(window: &WebviewWindow<R>) {
+    if !window.label().starts_with("sub-model-") || MainThreadMarker::new().is_none() {
+        return;
+    }
+    let Ok(raw) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: Tauri's webview-ready hook runs on the main thread. The live
+    // window owns this NSWindow and the borrow stays within the callback.
+    if let Some(native) = unsafe { raw.cast::<NSWindow>().as_ref() } {
+        native.setCollectionBehavior(submodel_behavior(native.collectionBehavior()));
+    }
+}
 
 enum MacOSPanelStatus {
     Show,
@@ -104,4 +133,23 @@ pub fn request_webview_memory_target<R: Runtime>(
     _window: &WebviewWindow<R>,
     _target: WebviewMemoryTarget,
 ) {
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Behavior, submodel_behavior};
+
+    #[test]
+    fn submodels_join_spaces_without_overwriting_other_window_options() {
+        let preserved = Behavior::IgnoresCycle | Behavior::Stationary;
+        let expected = preserved | Behavior::CanJoinAllSpaces | Behavior::FullScreenAuxiliary;
+        for initial in [
+            Behavior::CanJoinAllSpaces,
+            Behavior::MoveToActiveSpace | Behavior::FullScreenPrimary,
+            Behavior::FullScreenNone,
+            expected,
+        ] {
+            assert_eq!(submodel_behavior(preserved | initial), expected);
+        }
+    }
 }
