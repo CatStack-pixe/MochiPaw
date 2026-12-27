@@ -15,7 +15,7 @@ use std::{
     collections::HashSet,
     sync::{
         LazyLock, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
     thread,
     time::Duration,
@@ -23,10 +23,75 @@ use std::{
 use tauri::{AppHandle, Emitter, Runtime, command};
 use tauri_plugin_log::log::{debug, error, info, warn};
 
-static IS_LISTENING: AtomicBool = AtomicBool::new(false);
-static LISTENING_SESSION: AtomicU64 = AtomicU64::new(0);
-static LISTENER_DEMANDS: LazyLock<Mutex<HashSet<String>>> =
-    LazyLock::new(|| Mutex::new(HashSet::new()));
+static LISTENER: LazyLock<Listener> = LazyLock::new(Listener::default);
+
+#[derive(Default)]
+struct Listener {
+    state: Mutex<ListenerState>,
+    active: AtomicU64,
+}
+
+#[derive(Default)]
+struct ListenerState {
+    demands: HashSet<String>,
+    generation: u64,
+}
+
+enum Request {
+    Start,
+    Stop,
+    SetDemand(String, bool),
+}
+
+impl Listener {
+    // Serialize the demand change and the corresponding start/stop decision.
+    // The input thread only reads the session number and never needs this lock.
+    fn update(
+        &self,
+        request: Request,
+        start: impl FnOnce(u64) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "Failed to lock gamepad listener state")?;
+        let needed = match request {
+            Request::Start => true,
+            Request::Stop => {
+                state.demands.clear();
+                false
+            }
+            Request::SetDemand(label, enabled) => {
+                if enabled {
+                    state.demands.insert(label);
+                } else {
+                    state.demands.remove(&label);
+                }
+                !state.demands.is_empty()
+            }
+        };
+        if !needed {
+            self.active.store(0, Ordering::SeqCst);
+            return Ok(());
+        }
+        // A failed backend start leaves demand in place, but must not suppress
+        // the next enable request from the same window.
+        if self.active.load(Ordering::SeqCst) != 0 {
+            return Ok(());
+        }
+        state.generation = state.generation.wrapping_add(1).max(1);
+        let session = state.generation;
+        self.active.store(session, Ordering::SeqCst);
+        start(session).inspect_err(|_| self.finish(session))
+    }
+
+    fn finish(&self, session: u64) {
+        // Late teardown of an old thread must not stop a new one.
+        let _ = self
+            .active
+            .compare_exchange(session, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
 
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(8);
 
@@ -46,32 +111,22 @@ pub struct GamepadEvent {
 #[command]
 pub async fn start_gamepad_listing<R: Runtime>(app_handle: AppHandle<R>) -> Result<(), String> {
     info!(target: "mochi_paw::gamepad", "gamepad listener start requested");
-    if IS_LISTENING
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        debug!(target: "mochi_paw::gamepad", "gamepad listener already running");
-        return Ok(());
-    }
+    LISTENER.update(Request::Start, |session| {
+        spawn_listener(app_handle, session)
+    })
+}
 
-    let session = LISTENING_SESSION.fetch_add(1, Ordering::SeqCst) + 1;
-
+fn spawn_listener<R: Runtime>(app_handle: AppHandle<R>, session: u64) -> Result<(), String> {
     let gilrs = Gilrs::new().map_err(|err| {
-        finish_session(session);
         error!(target: "mochi_paw::gamepad", "failed to initialize gamepad backend session={session}: {err}");
 
         err.to_string()
     })?;
 
-    if !is_session_active(session) {
-        return Ok(());
-    }
-
     thread::Builder::new()
         .name("gamepad-listener".into())
         .spawn(move || listen_for_gamepad_events(app_handle, gilrs, session))
         .map_err(|err| {
-            finish_session(session);
             error!(target: "mochi_paw::gamepad", "failed to spawn gamepad listener session={session}: {err}");
 
             format!("Failed to spawn gamepad listener: {err}")
@@ -134,15 +189,16 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
         }
     }
 
-    finish_session(session);
+    LISTENER.finish(session);
     info!(target: "mochi_paw::gamepad", "gamepad listener thread stopped session={session}");
 }
 
 #[command]
 pub async fn stop_gamepad_listing() {
     info!(target: "mochi_paw::gamepad", "gamepad listener stop requested");
-    LISTENING_SESSION.fetch_add(1, Ordering::SeqCst);
-    IS_LISTENING.store(false, Ordering::SeqCst);
+    if let Err(err) = LISTENER.update(Request::Stop, |_| unreachable!()) {
+        error!(target: "mochi_paw::gamepad", "failed to stop gamepad listener: {err}");
+    }
 }
 
 #[command]
@@ -152,73 +208,67 @@ pub async fn set_gamepad_listener_enabled<R: Runtime>(
     enabled: bool,
 ) -> Result<(), String> {
     debug!(target: "mochi_paw::gamepad", "gamepad listener demand changed window={} enabled={enabled}", window_label);
-    let should_start = {
-        let mut demands = LISTENER_DEMANDS.lock().map_err(|_| {
-            error!(target: "mochi_paw::gamepad", "failed to lock gamepad listener demands");
-            "Failed to lock gamepad listener demands".to_string()
-        })?;
-        let was_empty = demands.is_empty();
-
-        if enabled {
-            demands.insert(window_label);
-        } else {
-            demands.remove(&window_label);
-        }
-
-        was_empty && !demands.is_empty()
-    };
-
-    let should_stop = {
-        let demands = LISTENER_DEMANDS.lock().map_err(|_| {
-            error!(target: "mochi_paw::gamepad", "failed to lock gamepad listener demands");
-            "Failed to lock gamepad listener demands".to_string()
-        })?;
-
-        demands.is_empty()
-    };
-
-    if should_start {
-        info!(target: "mochi_paw::gamepad", "starting shared gamepad listener");
-        start_gamepad_listing(app_handle).await?;
-    } else if should_stop {
-        info!(target: "mochi_paw::gamepad", "stopping shared gamepad listener");
-        stop_gamepad_listing().await;
-    }
-
-    Ok(())
+    LISTENER.update(Request::SetDemand(window_label, enabled), |session| {
+        spawn_listener(app_handle, session)
+    })
 }
 
 fn is_session_active(session: u64) -> bool {
-    should_continue(
-        IS_LISTENING.load(Ordering::SeqCst),
-        LISTENING_SESSION.load(Ordering::SeqCst),
-        session,
-    )
-}
-
-fn finish_session(session: u64) {
-    if LISTENING_SESSION.load(Ordering::SeqCst) == session {
-        IS_LISTENING.store(false, Ordering::SeqCst);
-    }
-}
-
-fn should_continue(is_listening: bool, active_session: u64, session: u64) -> bool {
-    is_listening && active_session == session
+    LISTENER.active.load(Ordering::SeqCst) == session
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{IDLE_POLL_INTERVAL, should_continue};
+    use super::{IDLE_POLL_INTERVAL, Listener, Ordering, Request};
 
-    #[test]
-    fn listener_stops_when_the_session_changes() {
-        assert!(!should_continue(true, 2, 1));
+    fn demand(label: &str, enabled: bool) -> Request {
+        Request::SetDemand(label.into(), enabled)
     }
 
     #[test]
-    fn listener_runs_only_for_the_active_session() {
-        assert!(should_continue(true, 2, 2));
-        assert!(!should_continue(false, 2, 2));
+    fn failed_backend_can_retry_without_removing_the_window() {
+        let listener = Listener::default();
+        let failed = listener.update(demand("main", true), |_| Err("backend unavailable".into()));
+        assert!(failed.is_err());
+        assert_eq!(listener.active.load(Ordering::SeqCst), 0);
+        listener.update(demand("main", true), |_| Ok(())).unwrap();
+        assert_ne!(listener.active.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn multiple_windows_share_one_listener_until_the_last_release() {
+        let listener = Listener::default();
+        listener.update(demand("main", true), |_| Ok(())).unwrap();
+        let session = listener.active.load(Ordering::SeqCst);
+        for request in [
+            demand("sub-model-1", true),
+            demand("main", false),
+            demand("main", false),
+        ] {
+            listener
+                .update(request, |_| panic!("unexpected new listener"))
+                .unwrap();
+            assert_eq!(listener.active.load(Ordering::SeqCst), session);
+        }
+        listener
+            .update(demand("sub-model-1", false), |_| unreachable!())
+            .unwrap();
+        assert_eq!(listener.active.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn rapid_model_switch_ignores_stale_listener_shutdown() {
+        let listener = Listener::default();
+        listener.update(Request::Start, |_| Ok(())).unwrap();
+        let old = listener.active.load(Ordering::SeqCst);
+        listener.update(Request::Stop, |_| unreachable!()).unwrap();
+        listener.update(demand("main", true), |_| Ok(())).unwrap();
+        let current = listener.active.load(Ordering::SeqCst);
+        assert_ne!(current, old);
+        listener.finish(old);
+        assert_eq!(listener.active.load(Ordering::SeqCst), current);
+        listener.finish(current);
+        assert_eq!(listener.active.load(Ordering::SeqCst), 0);
     }
 
     #[test]
