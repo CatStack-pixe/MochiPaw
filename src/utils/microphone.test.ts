@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- Vitest is not installed; this test runs through tsx's Node test runner.
 import test from 'node:test'
 
-import type { MicrophoneStatus } from './microphone'
+import type { MicrophoneState, MicrophoneStatus } from './microphone'
 
 import { createMicrophone, mouthLevel, normalizeMicrophoneSettings } from './microphone'
 
@@ -29,7 +29,10 @@ test('mouth movement uses RMS with a noise gate and independent smoothing time',
   assert.ok(Math.abs(mouthLevel(samples, settings, half, 50) - mouthLevel(samples, settings, 0, 100)) < 1e-6)
 })
 
-function fixture() {
+type Device = Pick<MediaDeviceInfo, 'kind' | 'deviceId' | 'label'>
+
+function fixture(enumerate?: () => Promise<Device[]>) {
+  const requests: MediaStreamConstraints[] = []
   const states: MicrophoneStatus[] = []
   let source: (() => number) | undefined
   const calls = { requests: 0, stops: 0, closes: 0 }
@@ -51,7 +54,9 @@ function fixture() {
     },
   }
   const adapter = {
-    async request() {
+    enumerate,
+    async request(constraints: MediaStreamConstraints) {
+      requests.push(constraints)
       calls.requests++
       return stream
     },
@@ -60,10 +65,10 @@ function fixture() {
       source = sample
     },
     settings: normalizeMicrophoneSettings({ smoothing: 0 }),
-    onStatus: (next: MicrophoneStatus) => states.push(next),
+    onStatus: (next: MicrophoneState) => states.push(next.status),
   }
   const mic = createMicrophone(adapter)
-  return { mic, adapter, track, states, calls, audio, level: () => source?.() }
+  return { mic, adapter, track, states, calls, requests, audio, level: () => source?.() }
 }
 
 test('capture requires a start request, shares one stream and releases its mouth input on stop', async () => {
@@ -103,9 +108,132 @@ test('an unplugged device releases the context and stops model sampling', async 
   const { mic, track, calls, level } = fixture()
   await mic.start()
   track.dispatchEvent(new Event('ended'))
-  assert.equal(mic.status, 'unavailable')
+  assert.equal(mic.status, 'disconnected')
   assert.equal(level(), undefined)
   assert.deepEqual(calls, { requests: 1, stops: 1, closes: 1 })
+})
+
+const headset: Device = { kind: 'audioinput', deviceId: 'private-id', label: 'Headset' }
+
+test('enumeration starts only after permission and exposes only unique audio inputs with temporary keys', async () => {
+  let enumerations = 0
+  const { mic, adapter } = fixture(async () => {
+    enumerations++
+    return [
+      { ...headset, kind: 'videoinput', deviceId: 'camera' },
+      { ...headset, kind: 'audiooutput', deviceId: 'speaker' },
+      { ...headset, deviceId: 'default' },
+      { ...headset, deviceId: '' },
+      headset,
+      headset,
+    ]
+  })
+  await mic.refreshDevices()
+  const request = adapter.request
+  adapter.request = async () => {
+    throw new DOMException('blocked', 'NotAllowedError')
+  }
+  await mic.start()
+  assert.equal(enumerations, 0)
+  adapter.request = request
+  await mic.start()
+  assert.equal(enumerations, 1)
+  assert.deepEqual(mic.snapshot(), { status: 'active', selected: 0, inputs: [{ value: 1, label: 'Headset' }] })
+  mic.stop()
+  await mic.refreshDevices()
+  assert.equal(enumerations, 1)
+  assert.deepEqual(mic.snapshot(), { status: 'off', selected: 0, inputs: [] })
+})
+
+test('a device switch closes the first stream and requests only the chosen microphone', async () => {
+  const { mic, calls, requests } = fixture(async () => [headset])
+  await mic.start()
+  const { value } = mic.snapshot().inputs[0]
+  await mic.start(value)
+  await mic.start(value)
+  assert.equal(mic.snapshot().selected, value)
+  assert.deepEqual(calls, { requests: 2, stops: 1, closes: 1 })
+  assert.deepEqual(requests[1], { audio: { deviceId: { exact: headset.deviceId } }, video: false })
+  mic.stop()
+  await mic.start()
+  await mic.start(value)
+  assert.equal(mic.snapshot().selected, 0)
+  assert.deepEqual(requests[2], { audio: true, video: false })
+  assert.equal(calls.requests, 3)
+  mic.stop()
+})
+
+test('a webview that ignores the selected device cannot silently route another input', async () => {
+  const { mic, track, calls, level } = fixture(async () => [headset])
+  await mic.start()
+  Object.assign(track, { getSettings: () => ({ deviceId: 'other-id' }) })
+  await mic.start(mic.snapshot().inputs[0].value)
+  assert.equal(mic.status, 'disconnected')
+  assert.equal(level(), undefined)
+  assert.equal(calls.stops, 2)
+})
+
+test('hot unplug requires a manual retry and never silently switches inputs', async () => {
+  let devices = [headset]
+  const { mic, calls, requests, adapter } = fixture(async () => devices)
+  await mic.start()
+  await mic.start(mic.snapshot().inputs[0].value)
+  devices = []
+  await mic.refreshDevices()
+  assert.equal(mic.status, 'disconnected')
+  assert.equal(calls.stops, 2)
+  devices = [headset]
+  await mic.refreshDevices()
+  assert.equal(calls.requests, 2)
+  await mic.start()
+  assert.equal(mic.status, 'active')
+  assert.deepEqual(requests[2], requests[1])
+  devices = []
+  await mic.refreshDevices()
+  const request = adapter.request
+  adapter.request = async () => {
+    throw new DOMException('gone', 'OverconstrainedError')
+  }
+  await mic.start()
+  assert.equal(mic.status, 'disconnected')
+  adapter.request = request
+  await mic.start(0)
+  assert.deepEqual(requests[3], { audio: true, video: false })
+  assert.equal(mic.snapshot().selected, 0)
+  mic.stop()
+})
+
+test('a slow enumeration cannot replace newer devices or revive capture after stop', async () => {
+  const { mic, adapter } = fixture(async () => [headset])
+  await mic.start()
+  let resolve!: (devices: Device[]) => void
+  const slow = () => new Promise<Device[]>((done) => {
+    resolve = done
+  })
+  adapter.enumerate = slow
+  const stale = mic.refreshDevices()
+  adapter.enumerate = async () => [{ ...headset, deviceId: 'new-id', label: 'USB' }]
+  await mic.refreshDevices()
+  resolve([headset])
+  await stale
+  assert.equal(mic.snapshot().inputs[0].label, 'USB')
+  adapter.enumerate = slow
+  const stopped = mic.refreshDevices()
+  mic.stop()
+  resolve([headset])
+  await stopped
+  assert.deepEqual(mic.snapshot(), { status: 'off', selected: 0, inputs: [] })
+})
+
+test('webviews without enumeration still support the default input', async () => {
+  const { mic, level } = fixture(async () => {
+    throw new Error('not supported')
+  })
+  await mic.start()
+  assert.equal(mic.status, 'active')
+  assert.equal(level(), 1)
+  assert.deepEqual(mic.snapshot().inputs, [])
+  mic.stop()
 })
 
 test('a failed sample stops capture instead of breaking model rendering', async () => {

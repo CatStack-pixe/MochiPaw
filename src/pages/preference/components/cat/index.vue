@@ -37,7 +37,20 @@ const catStore = useCatStore()
 const modelStore = useModelStore()
 const { t } = useI18n()
 const { status: inputStatus } = useDeviceInputStatus()
-const { status: microphoneStatus, request: requestMicrophone } = useMicrophoneControl()
+const {
+  status: microphoneStatus,
+  request: requestMicrophone,
+  inputs: microphoneInputs,
+  selected: selectedMicrophone,
+  select: selectMicrophone,
+} = useMicrophoneControl()
+const microphoneOptions = computed(() => [
+  { value: 0, label: t('pages.preference.cat.microphone.systemDefault') },
+  ...microphoneInputs.value.map(({ value, label }, index) => ({
+    value,
+    label: label || t('pages.preference.cat.microphone.unnamed', { number: index + 1 }),
+  })),
+])
 const microphoneEnabled = computed(() => microphoneStatus.value === 'active' || microphoneStatus.value === 'requesting')
 const overlayRuntime = ref<OverlayWindowState>()
 let overlayRuntimeTimer: number | undefined
@@ -384,6 +397,32 @@ const typingBehaviorGroupOptions = computed(() => {
         :checked="microphoneEnabled"
         @change="value => requestMicrophone(value ? 'start' : 'stop')"
       />
+    </ProListItem>
+    <ProListItem
+      v-if="microphoneStatus === 'active' && microphoneInputs.length"
+      :title="$t('pages.preference.cat.microphone.device')"
+    >
+      <Select
+        :aria-label="$t('pages.preference.cat.microphone.device')"
+        class="w-64"
+        :options="microphoneOptions"
+        :value="selectedMicrophone"
+        @change="selectMicrophone"
+      />
+    </ProListItem>
+    <ProListItem
+      v-if="microphoneStatus === 'disconnected'"
+      :title="$t('pages.preference.cat.microphone.device')"
+    >
+      <Button @click="requestMicrophone('start')">
+        {{ $t('pages.preference.cat.microphone.retry') }}
+      </Button>
+      <Button
+        v-if="selectedMicrophone"
+        @click="selectMicrophone(0)"
+      >
+        {{ $t('pages.preference.cat.microphone.useDefault') }}
+      </Button>
     </ProListItem>
     <template v-if="microphoneEnabled">
       <ProListItem

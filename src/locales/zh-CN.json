@@ -78,6 +78,12 @@
       "title": "偏好设置",
       "cat": {
         "microphone": {
+          "device": "输入设备",
+          "systemDefault": "系统默认",
+          "unnamed": "麦克风 {number}",
+          "disconnected": "麦克风已断开。请重新连接后重试，或改用系统默认设备。",
+          "retry": "重试",
+          "useDefault": "使用默认设备",
           "title": "麦克风输入",
           "enable": "主桌宠口型同步",
           "privacy": "仅在本机分析音量，不保存或上传音频。隐藏主桌宠、切换模型或退出应用后自动关闭。",

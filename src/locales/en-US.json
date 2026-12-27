@@ -78,6 +78,12 @@
       "title": "Preferences",
       "cat": {
         "microphone": {
+          "device": "Input device",
+          "systemDefault": "System default",
+          "unnamed": "Microphone {number}",
+          "disconnected": "Microphone disconnected. Reconnect it and retry, or use the system default.",
+          "retry": "Retry",
+          "useDefault": "Use default",
           "title": "Microphone",
           "enable": "Lip sync for the main pet",
           "privacy": "Uses volume only. No audio is saved or sent. Hiding the pet, switching models or quitting turns this off.",

@@ -13,7 +13,9 @@ Microsoft Store. MochiPaw is made by CatStack.
   and does not send input anywhere.
 - **Optional microphone input.** When you enable lip sync, the main pet uses
   microphone volume to animate its mouth. Audio is processed on your device,
-  never saved or sent. You can switch it off in Cat settings. Hiding the pet,
+  never saved or sent. While enabled, the app lists available microphones
+  so you can choose an input. Names and device identifiers stay on the device
+  and are not saved. You can switch it off in Cat settings. Hiding the pet,
   switching models or quitting the app also stops microphone capture.
 - **Local data.** Settings, imported models, typing statistics and diagnostic
   logs are stored in the app's own folder on your device. Uninstalling MochiPaw
@@ -48,7 +50,8 @@ CatStack 制作。
   动画和高亮按下的按键。打字统计只保存每天的按键次数，不记录你输入的内容，
   也不会把输入发送到任何地方。
 - **可选麦克风输入。** 开启口型同步后，主桌宠根据麦克风音量做出口型变化。
-  音频仅在本机处理，不保存、不上传。可在猫咪设置中关闭。隐藏主桌宠、
+  音频仅在本机处理，不保存、不上传。启用期间，应用会列出可选麦克风，
+  设备名称和标识符只在本机使用，不保存。可在猫咪设置中关闭。隐藏主桌宠、
   切换模型或退出应用时也会停止采集。
 - **本地数据。** 设置、导入的模型、打字统计和诊断日志保存在设备上应用自己的
   文件夹中，卸载 MochiPaw 后会被删除。

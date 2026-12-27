@@ -78,6 +78,12 @@
       "title": "Preferências",
       "cat": {
         "microphone": {
+          "device": "Dispositivo de entrada",
+          "systemDefault": "Padrão do sistema",
+          "unnamed": "Microfone {number}",
+          "disconnected": "Microfone desconectado. Reconecte-o e tente novamente ou use a entrada padrão do sistema.",
+          "retry": "Tentar novamente",
+          "useDefault": "Usar padrão",
           "title": "Microfone",
           "enable": "Sincronia labial do pet principal",
           "privacy": "Usa apenas o volume localmente. O áudio não é salvo nem enviado. Ocultar o pet, trocar de modelo ou sair desativa o microfone.",

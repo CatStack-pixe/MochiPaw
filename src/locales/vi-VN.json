@@ -78,6 +78,12 @@
       "title": "Tùy chỉnh",
       "cat": {
         "microphone": {
+          "device": "Thiết bị đầu vào",
+          "systemDefault": "Mặc định của hệ thống",
+          "unnamed": "Micrô {number}",
+          "disconnected": "Micrô đã ngắt kết nối. Hãy kết nối lại rồi thử lại hoặc dùng thiết bị mặc định của hệ thống.",
+          "retry": "Thử lại",
+          "useDefault": "Dùng mặc định",
           "title": "Micrô",
           "enable": "Đồng bộ khẩu hình cho thú cưng chính",
           "privacy": "Chỉ phân tích âm lượng trên thiết bị, không lưu hoặc gửi âm thanh. Micrô sẽ tắt khi bạn ẩn thú cưng, đổi mô hình hoặc thoát ứng dụng.",

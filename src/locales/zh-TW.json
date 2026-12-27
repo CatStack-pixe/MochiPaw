@@ -78,6 +78,12 @@
       "title": "偏好設定",
       "cat": {
         "microphone": {
+          "device": "輸入裝置",
+          "systemDefault": "系統預設",
+          "unnamed": "麥克風 {number}",
+          "disconnected": "麥克風已中斷連線。請重新連接後重試，或改用系統預設裝置。",
+          "retry": "重試",
+          "useDefault": "使用預設裝置",
           "title": "麥克風輸入",
           "enable": "主桌寵嘴型同步",
           "privacy": "僅在本機分析音量，不儲存或上傳音訊。隱藏主桌寵、切換模型或結束應用程式後自動關閉。",
