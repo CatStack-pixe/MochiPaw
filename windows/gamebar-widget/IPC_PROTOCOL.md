@@ -20,7 +20,14 @@ unsupported versions, and invalid FPS values are rejected.
 Successful replies include the accepted state snapshot. The desktop app
 coalesces unchanged window state and refreshes it periodically so normal
 foreground-window changes reach the widget without sending a message every
-render frame.
+render frame. The desktop refreshes the full state at least every two seconds
+while connected. Only valid session and state writes extend the five-second
+desktop timeout. Reads and FPS changes do not count as a connected desktop.
+
+The widget starts in preview after a process restart or timeout. It keeps
+the model and FPS preference, clears stale game activity and drops the
+previous rendering acknowledgement. A new connection must receive fresh
+frames before the desktop releases its renderer.
 
 The bridge must not expose a network listener. It is packaged with the widget
 and the named pipe accepts only clients running as the current Windows user.

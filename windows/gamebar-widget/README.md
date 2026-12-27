@@ -64,6 +64,11 @@ enables the overlay, the widget switches to following the selected game: it
 renders only while that game is in the foreground and uses the configured model
 and FPS cap. Rendering always pauses while Game Bar hides the widget.
 
+If the desktop or bridge exits without disabling the overlay, the widget
+returns to preview after five seconds without a desktop state update. When
+the widget process restarts, preview is available immediately. Reconnection
+keeps the chosen model and FPS and waits for fresh frames before handoff.
+
 FPS and backend selection are configured in MochiPaw preferences. The widget's
 input behavior is controlled by Game Bar's own pin/click-through UI; the
 desktop pet's pass-through setting does not override Game Bar's input mode.

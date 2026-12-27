@@ -6,19 +6,44 @@ using Windows.Storage;
 
 namespace MochiPaw.GameBarWidget
 {
-    internal static class OverlayProtocol
+    internal sealed class OverlayProtocol
     {
         public const int CurrentVersion = 1;
         private const string Prefix = "overlay.";
-        private static readonly object Gate = new object();
+        // The app service and the page share a process. Persist preferences,
+        // but never treat a previous process's activity flags as a live game.
+        public static readonly OverlayProtocol Shared = new OverlayProtocol();
+        private readonly object gate = new object();
+        private readonly Func<long> timestamp;
+        private long desktopExpiresAt;
 
-        public static ValueSet Handle(ValueSet request)
+        internal OverlayProtocol(Func<long> timestamp = null)
+        {
+            this.timestamp = timestamp ?? Stopwatch.GetTimestamp;
+        }
+
+        // Desktop state is refreshed every two seconds, even if unchanged.
+        // Allow one missed refresh. Read-only polls must never extend the lease.
+        private void CheckDesktopSession(IDictionary<string, object> settings, bool renew)
+        {
+            var now = timestamp();
+            if (desktopExpiresAt == 0 || now >= desktopExpiresAt)
+            {
+                if (ReadBool(settings, "enabled", false)) settings[Key("enabled")] = false;
+                if (ReadBool(settings, "active", false)) settings[Key("active")] = false;
+                OverlayRenderLease.Invalidate();
+                desktopExpiresAt = 0;
+            }
+            if (renew) desktopExpiresAt = now + Stopwatch.Frequency * 5;
+        }
+
+        public ValueSet Handle(ValueSet request)
         {
             return Handle(request, ApplicationData.Current.LocalSettings.Values);
         }
 
         // Settings are injected so the validation logic can be unit-tested without package identity.
-        internal static ValueSet Handle(ValueSet request, IDictionary<string, object> settings)
+        internal ValueSet Handle(ValueSet request, IDictionary<string, object> settings)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (request == null) return Error(null, "request is missing");
@@ -32,7 +57,7 @@ namespace MochiPaw.GameBarWidget
             var type = ReadString(request, "type");
             if (String.IsNullOrWhiteSpace(type)) return Error(null, "type is required");
 
-            lock (Gate)
+            lock (gate)
             {
                 switch (type)
                 {
@@ -69,9 +94,11 @@ namespace MochiPaw.GameBarWidget
                             return Error(type, "model_id must be a string");
                         }
 
+                        CheckDesktopSession(settings, renew: true);
                         var previousEnabled = ReadBool(settings, "enabled", false);
                         var previousModelId = ReadString(settings, "model_id") ?? String.Empty;
                         settings[Key("enabled")] = enabled;
+                        if (!enabled) settings[Key("active")] = false;
                         settings[Key("target_fps")] = targetFps;
                         if (hasSessionPassThrough) settings[Key("pass_through")] = (bool)sessionPassThroughValue;
                         if (hasSessionModelId) settings[Key("model_id")] = (string)sessionModelValue;
@@ -115,6 +142,7 @@ namespace MochiPaw.GameBarWidget
                             return Error(type, "model_id must be a string");
                         }
 
+                        CheckDesktopSession(settings, renew: true);
                         var previousStateEnabled = ReadBool(settings, "enabled", false);
                         var previousStateActive = ReadBool(settings, "active", false);
                         var previousStateModelId = ReadString(settings, "model_id") ?? String.Empty;
@@ -126,7 +154,7 @@ namespace MochiPaw.GameBarWidget
                         foreach (var field in new[]
                         {
                             "process_name", "process_id", "window_handle", "x", "y",
-                            "width", "height", "dpi_scale", "minimized", "model_id",
+                            "width", "height", "dpi_scale", "minimized",
                         })
                         {
                             CopyIfPresent(request, settings, field);
@@ -151,16 +179,17 @@ namespace MochiPaw.GameBarWidget
             }
         }
 
-        public static ValueSet ReadStoredState()
+        public ValueSet ReadStoredState()
         {
-            lock (Gate)
+            lock (gate)
             {
                 return Snapshot("widget-state", ApplicationData.Current.LocalSettings.Values);
             }
         }
 
-        private static ValueSet Snapshot(string type, IDictionary<string, object> settings)
+        private ValueSet Snapshot(string type, IDictionary<string, object> settings)
         {
+            CheckDesktopSession(settings, renew: false);
             return new ValueSet
             {
                 ["protocol_version"] = CurrentVersion,

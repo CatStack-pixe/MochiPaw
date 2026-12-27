@@ -50,7 +50,6 @@
     </Compile>
     <Compile Include="OverlayProtocol.cs" />
     <Compile Include="OverlayPresentation.cs" />
-    <Compile Include="OverlayAppService.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 

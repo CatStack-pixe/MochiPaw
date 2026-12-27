@@ -4,7 +4,6 @@ using System;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Foundation.Collections;
-using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -22,6 +21,7 @@ namespace MochiPaw.GameBarWidget
         private bool live2DReady;
         private bool modelLoaded;
         private bool? lastPostedVisibility;
+        private bool? lastPostedControls;
         private uint? lastPostedTargetFps;
         private string lastPostedModelId;
         private DispatcherTimer stateTimer;
@@ -67,7 +67,7 @@ namespace MochiPaw.GameBarWidget
                 widget.WindowBoundsChanged += WidgetWindowBoundsChanged;
             }
 
-            _ = RefreshStateAsync();
+            ReadStoredOverlayState();
             stateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             stateTimer.Tick += StateTimerTick;
             stateTimer.Start();
@@ -127,6 +127,7 @@ namespace MochiPaw.GameBarWidget
                     case "widget-ready":
                         live2DReady = true;
                         lastPostedVisibility = null;
+                        lastPostedControls = null;
                         lastPostedTargetFps = null;
                         lastPostedModelId = null;
                         ApplyOverlayState();
@@ -217,24 +218,6 @@ namespace MochiPaw.GameBarWidget
             TargetText.Text = $"Widget {sender.WindowBounds.Width:0}×{sender.WindowBounds.Height:0}";
         }
 
-        private async System.Threading.Tasks.Task RefreshStateAsync()
-        {
-            try
-            {
-                var response = await OverlayAppService.SendAsync(new ValueSet
-                {
-                    ["protocol_version"] = OverlayProtocol.CurrentVersion,
-                    ["type"] = "get-overlay-state",
-                });
-                UpdateOverlayState(response);
-            }
-            catch (Exception error)
-            {
-                TargetText.Text = $"Overlay service unavailable: {error.Message}";
-            }
-            ReadStoredOverlayState();
-        }
-
         private void StateTimerTick(object sender, object args)
         {
             ReadStoredOverlayState();
@@ -242,16 +225,9 @@ namespace MochiPaw.GameBarWidget
 
         private void ReadStoredOverlayState()
         {
-            var settings = ApplicationData.Current.LocalSettings.Values;
-            var state = new ValueSet();
-            foreach (var pair in settings)
-            {
-                if (pair.Key.StartsWith("overlay.", StringComparison.Ordinal))
-                {
-                    state[pair.Key.Substring("overlay.".Length)] = pair.Value;
-                }
-            }
-            UpdateOverlayState(state);
+            // Use the service's locked snapshot so polling cannot observe a
+            // partially written state or resurrect a disconnected session.
+            UpdateOverlayState(OverlayProtocol.Shared.ReadStoredState());
         }
 
         private void UpdateOverlayState(ValueSet state)
@@ -326,11 +302,15 @@ namespace MochiPaw.GameBarWidget
                     ["modelId"] = JsonValue.CreateStringValue(selectedModelId),
                 });
             }
-            PostToLive2D(new JsonObject
+            if (lastPostedControls != gameBarVisible)
             {
-                ["type"] = JsonValue.CreateStringValue("set-controls-visible"),
-                ["controlsVisible"] = JsonValue.CreateBooleanValue(gameBarVisible),
-            });
+                lastPostedControls = gameBarVisible;
+                PostToLive2D(new JsonObject
+                {
+                    ["type"] = JsonValue.CreateStringValue("set-controls-visible"),
+                    ["controlsVisible"] = JsonValue.CreateBooleanValue(gameBarVisible),
+                });
+            }
         }
 
         private void UpdateRenderLeaseEligibility()
