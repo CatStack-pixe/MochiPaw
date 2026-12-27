@@ -137,6 +137,7 @@ jobs:
           # only make the artifact larger.
           path: |
             windows/gamebar-widget/GameBar/Packages/*/*.msix
+            windows/gamebar-widget/GameBar/Packages/*/*.appx
             windows/gamebar-widget/GameBar/Packages/*/Dependencies/x64/*.appx
           if-no-files-found: error
           retention-days: 14
