@@ -3,14 +3,15 @@
 
 use futures_channel::oneshot;
 use std::collections::HashSet;
-use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, WebviewWindow, command, webview::PlatformWebview,
 };
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::windows::named_pipe::ClientOptions;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL, ICoreWebView2_19,
 };
@@ -27,8 +28,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Interface;
 
 use super::{
-    GAME_MODE_CHANGED_EVENT, GameModeConfig, OVERLAY_STATE_CHANGED_EVENT, OverlayBackend,
-    OverlaySessionConfig, OverlayWindowState, WebviewMemoryTarget, normalize_overlay_target_fps,
+    GAME_MODE_CHANGED_EVENT, GAMEBAR_RENDERER_SUSPENDED_EVENT, GameModeConfig,
+    OVERLAY_STATE_CHANGED_EVENT, OverlayBackend, OverlaySessionConfig, OverlayWindowState,
+    WebviewMemoryTarget, normalize_overlay_target_fps,
 };
 
 const GAME_MODE_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -62,10 +64,15 @@ struct GameModeState {
 }
 
 static GAME_MODE_STATE: OnceLock<Arc<Mutex<GameModeState>>> = OnceLock::new();
-static OVERLAY_SESSION_STATE: OnceLock<Arc<Mutex<Option<OverlaySession>>>> = OnceLock::new();
-static GAMEBAR_SYNC_STATE: OnceLock<Mutex<GameBarSyncState>> = OnceLock::new();
+// Serialize polls and settings updates so an older reply cannot suspend a new session.
+static OVERLAY_SESSION_STATE: tauri::async_runtime::Mutex<Option<OverlaySession>> =
+    tauri::async_runtime::Mutex::const_new(None);
+// The session lock serializes updates. Cache only successful state writes.
+static LAST_GAMEBAR_STATE: Mutex<Option<(serde_json::Value, Instant)>> = Mutex::new(None);
 const GAMEBAR_PIPE: &str = r"\\.\pipe\MochiPaw.GameBarOverlay";
-
+const GAMEBAR_IPC_TIMEOUT: Duration = Duration::from_secs(2);
+static GAMEBAR_RENDERER_SUSPENDED: AtomicBool = AtomicBool::new(false);
+static GAMEBAR_WEBVIEW_MEMORY_LOW: AtomicBool = AtomicBool::new(false);
 #[derive(Clone)]
 struct OverlayWindowFrame {
     rect: windows::Win32::Foundation::RECT,
@@ -81,101 +88,78 @@ struct OverlaySession {
     last_state: Option<OverlayWindowState>,
 }
 
-#[derive(Default)]
-struct GameBarSyncState {
-    session: Option<serde_json::Value>,
-    state: Option<serde_json::Value>,
-    last_verified_at: Option<Instant>,
-}
-
 fn game_mode_state() -> &'static Arc<Mutex<GameModeState>> {
     GAME_MODE_STATE.get_or_init(|| Arc::new(Mutex::new(GameModeState::default())))
 }
 
-fn overlay_session_state() -> &'static Arc<Mutex<Option<OverlaySession>>> {
-    OVERLAY_SESSION_STATE.get_or_init(|| Arc::new(Mutex::new(None)))
-}
-
-fn gamebar_sync_state() -> &'static Mutex<GameBarSyncState> {
-    GAMEBAR_SYNC_STATE.get_or_init(|| Mutex::new(GameBarSyncState::default()))
-}
 #[command]
 pub async fn set_overlay_session<R: Runtime>(
     app_handle: AppHandle<R>,
     mut config: OverlaySessionConfig,
 ) -> Result<OverlayWindowState, String> {
     config.target_fps = normalize_overlay_target_fps(config.target_fps);
-    let mut session = overlay_session_state()
-        .lock()
-        .map_err(|_| "overlay session state lock poisoned".to_owned())?;
+    let mut session = OVERLAY_SESSION_STATE.lock().await;
+    if let Some(previous) = session.as_ref()
+        && previous.config.backend == OverlayBackend::Gamebar
+        && (!config.enabled || config.backend != OverlayBackend::Gamebar)
+    {
+        restore_gamebar_desktop_renderer(&app_handle).await;
+        let disabled_state = OverlayWindowState {
+            target_fps: previous.config.target_fps,
+            model_id: previous.config.model_id.clone(),
+            ..OverlayWindowState::default()
+        };
+        let _ = send_gamebar_state(
+            &OverlaySessionConfig {
+                enabled: false,
+                ..previous.config.clone()
+            },
+            &disabled_state,
+        )
+        .await;
+    }
     if !config.enabled {
         if let Some(previous) = session.take() {
-            if previous.config.backend == OverlayBackend::Gamebar {
-                let disabled_state = OverlayWindowState {
-                    target_fps: previous.config.target_fps,
-                    model_id: previous.config.model_id.clone(),
-                    ..OverlayWindowState::default()
-                };
-                let _ = send_gamebar_state(&OverlaySessionConfig {
-                    enabled: false,
-                    ..previous.config.clone()
-                }, &disabled_state);
-            }
             restore_overlay_window(&app_handle, previous.original_frame.as_ref())?;
-        }
-        if let Ok(mut state) = gamebar_sync_state().lock() {
-            *state = GameBarSyncState::default();
         }
         let snapshot = OverlayWindowState::default();
         let _ = app_handle.emit(OVERLAY_STATE_CHANGED_EVENT, snapshot.clone());
         return Ok(snapshot);
     }
 
-    let previous = session.take();
-    let original_frame = match previous.as_ref().and_then(|existing| existing.original_frame.clone()) {
+    let original_frame = match session
+        .as_ref()
+        .and_then(|existing| existing.original_frame.clone())
+    {
         Some(frame) => Some(frame),
         None => Some(capture_overlay_window(&app_handle)?),
     };
     let frame_for_apply = original_frame.clone();
-    if previous.as_ref().is_some_and(|previous| {
-        previous.config.backend == OverlayBackend::Gamebar
-            && previous.config.backend != config.backend
-    }) {
-        if let Some(previous) = previous.as_ref() {
-            let disabled_state = OverlayWindowState {
-                target_fps: previous.config.target_fps,
-                model_id: previous.config.model_id.clone(),
-                ..OverlayWindowState::default()
-            };
-            let _ = send_gamebar_state(
-                &OverlaySessionConfig {
-                    enabled: false,
-                    ..previous.config.clone()
-                },
-                &disabled_state,
-            );
-        }
-    }
     *session = Some(OverlaySession {
         config: config.clone(),
         original_frame,
         last_state: None,
     });
-    drop(session);
-    if let Ok(mut state) = gamebar_sync_state().lock() {
-        *state = GameBarSyncState::default();
-    }
 
     let mut snapshot = query_overlay_window_state(Some(&config))?;
     if config.backend == OverlayBackend::Gamebar {
-        apply_gamebar_backend(&app_handle, &config, frame_for_apply.as_ref(), &mut snapshot)?;
+        apply_gamebar_backend(
+            &app_handle,
+            &config,
+            frame_for_apply.as_ref(),
+            &mut snapshot,
+        )
+        .await?;
     } else {
-        apply_overlay_window(&app_handle, &snapshot, Some(&config), frame_for_apply.as_ref())?;
+        apply_overlay_window(
+            &app_handle,
+            &snapshot,
+            Some(&config),
+            frame_for_apply.as_ref(),
+        )?;
         snapshot.backend_active = snapshot.active && !snapshot.minimized;
     }
-    if let Ok(mut session) = overlay_session_state().lock()
-        && let Some(session) = session.as_mut()
-    {
+    if let Some(session) = session.as_mut() {
         session.last_state = Some(snapshot.clone());
     }
     let _ = app_handle.emit(OVERLAY_STATE_CHANGED_EVENT, snapshot.clone());
@@ -186,37 +170,27 @@ pub async fn set_overlay_session<R: Runtime>(
 pub async fn get_overlay_window_state<R: Runtime>(
     app_handle: AppHandle<R>,
 ) -> Result<OverlayWindowState, String> {
-    let (config, frame, previous_state) = {
-        let session = overlay_session_state()
-            .lock()
-            .map_err(|_| "overlay session state lock poisoned".to_owned())?;
-        let Some(session) = session.as_ref() else {
-            return Ok(OverlayWindowState::default());
-        };
-        (
-            session.config.clone(),
-            session.original_frame.clone(),
-            session.last_state.clone(),
-        )
+    let mut session = OVERLAY_SESSION_STATE.lock().await;
+    let Some(session) = session.as_mut() else {
+        return Ok(OverlayWindowState::default());
     };
+    let config = &session.config;
+    let frame = session.original_frame.as_ref();
+    let previous_state = session.last_state.as_ref();
     if !config.enabled {
         return Ok(OverlayWindowState::default());
     }
 
-    let mut snapshot = query_overlay_window_state(Some(&config))?;
+    let mut snapshot = query_overlay_window_state(Some(config))?;
     if config.backend == OverlayBackend::Gamebar {
-        apply_gamebar_backend(&app_handle, &config, frame.as_ref(), &mut snapshot)?;
-    } else if previous_state.as_ref().is_none_or(|previous| overlay_target_changed(previous, &snapshot)) {
-        apply_overlay_window(&app_handle, &snapshot, Some(&config), frame.as_ref())?;
+        apply_gamebar_backend(&app_handle, config, frame, &mut snapshot).await?;
+    } else if previous_state.is_none_or(|previous| overlay_target_changed(previous, &snapshot)) {
+        apply_overlay_window(&app_handle, &snapshot, Some(config), frame)?;
         snapshot.backend_active = snapshot.active && !snapshot.minimized;
     } else if let Some(previous_state) = previous_state {
         snapshot.backend_active = previous_state.backend_active;
     }
-    if let Ok(mut session) = overlay_session_state().lock()
-        && let Some(session) = session.as_mut()
-    {
-        session.last_state = Some(snapshot.clone());
-    }
+    session.last_state = Some(snapshot.clone());
     Ok(snapshot)
 }
 
@@ -431,51 +405,79 @@ fn query_overlay_window_state(
         target_fps: config.target_fps,
         model_id: config.model_id.clone(),
         gamebar_active: false,
+        gamebar_rendering: false,
         error: None,
     })
 }
 
-fn apply_gamebar_backend<R: Runtime>(
+async fn apply_gamebar_backend<R: Runtime>(
     app_handle: &AppHandle<R>,
     config: &OverlaySessionConfig,
     original_frame: Option<&OverlayWindowFrame>,
     state: &mut OverlayWindowState,
 ) -> Result<(), String> {
-    match send_gamebar_state(config, state) {
-        Ok(()) => {
-            state.gamebar_active = true;
-            state.backend_active = state.active && !state.minimized;
-            state.error = None;
+    let reply = send_gamebar_state(config, state).await;
+    state.gamebar_active = reply.is_ok();
+    state.gamebar_rendering = matches!(reply, Ok(true)) && state.active && !state.minimized;
+    state.error = reply.err();
+    if state.gamebar_rendering {
+        // Never tear down the desktop renderer if the window could not be hidden.
+        hide_overlay_window(app_handle)?;
+        if set_gamebar_renderer_suspended(true) {
+            let _ = app_handle.emit(GAMEBAR_RENDERER_SUSPENDED_EVENT, true);
+        }
+        if !GAMEBAR_WEBVIEW_MEMORY_LOW.load(AtomicOrdering::Acquire)
+            && set_main_window_memory_target(app_handle, WebviewMemoryTarget::Low).await
+        {
+            GAMEBAR_WEBVIEW_MEMORY_LOW.store(true, AtomicOrdering::Release);
+        }
+    } else {
+        restore_gamebar_desktop_renderer(app_handle).await;
+        if state.active && !state.minimized {
+            apply_overlay_window(app_handle, state, Some(config), original_frame)?;
+        } else {
             hide_overlay_window(app_handle)?;
         }
-        Err(error) => {
-            state.gamebar_active = false;
-            state.backend_active = false;
-            state.error = Some(error);
-            if state.active && !state.minimized {
-                apply_overlay_window(app_handle, state, Some(config), original_frame)?;
-                state.backend_active = true;
-            } else {
-                hide_overlay_window(app_handle)?;
-            }
-        }
     }
-
+    state.backend_active = state.active && !state.minimized;
     Ok(())
 }
 
-fn send_gamebar_state(
+fn set_gamebar_renderer_suspended(suspended: bool) -> bool {
+    GAMEBAR_RENDERER_SUSPENDED.swap(suspended, AtomicOrdering::AcqRel) != suspended
+}
+
+async fn set_main_window_memory_target<R: Runtime>(
+    app_handle: &AppHandle<R>,
+    target: WebviewMemoryTarget,
+) -> bool {
+    if let Some(window) = app_handle.get_webview_window(super::MAIN_WINDOW_LABEL) {
+        return set_webview_memory_target(window, target).await;
+    }
+    false
+}
+
+async fn restore_gamebar_desktop_renderer<R: Runtime>(app_handle: &AppHandle<R>) {
+    let changed = set_gamebar_renderer_suspended(false);
+    if GAMEBAR_WEBVIEW_MEMORY_LOW.load(AtomicOrdering::Acquire)
+        && set_main_window_memory_target(app_handle, WebviewMemoryTarget::Normal).await
+    {
+        GAMEBAR_WEBVIEW_MEMORY_LOW.store(false, AtomicOrdering::Release);
+    }
+    if changed {
+        let _ = app_handle.emit(GAMEBAR_RENDERER_SUSPENDED_EVENT, false);
+    }
+}
+
+async fn send_gamebar_state(
     config: &OverlaySessionConfig,
     state: &OverlayWindowState,
-) -> Result<(), String> {
-    let session_message = serde_json::json!({
-        "protocol_version": 1,
-        "type": "set-overlay-session",
-        "enabled": config.enabled,
-        "target_fps": config.target_fps,
-        "pass_through": config.pass_through,
-        "model_id": config.model_id,
-    });
+) -> Result<bool, String> {
+    // set-overlay-state carries all session fields and returns the same snapshot
+    // as get-overlay-state. Use a single pipe connection per poll.
+    // Imported files are private to the desktop. Keep the widget idle for
+    // those models instead of substituting the preset with the same input mode.
+    let widget_active = state.active && !state.minimized && config.model_id.is_some();
     let state_message = serde_json::json!({
         "protocol_version": 1,
         "type": "set-overlay-state",
@@ -483,7 +485,7 @@ fn send_gamebar_state(
         "target_fps": config.target_fps,
         "pass_through": config.pass_through,
         "model_id": config.model_id,
-        "active": state.active && !state.minimized,
+        "active": widget_active,
         "process_name": state.process_name,
         "process_id": state.process_id,
         "window_handle": state.window_handle,
@@ -495,25 +497,35 @@ fn send_gamebar_state(
         "minimized": state.minimized,
     });
 
-    let mut cache = gamebar_sync_state()
+    let unchanged = LAST_GAMEBAR_STATE
         .lock()
-        .map_err(|_| "Game Bar synchronization lock poisoned".to_owned())?;
-    if cache.session.as_ref() != Some(&session_message) {
-        let response = send_gamebar_message_locked(session_message.clone())?;
-        ensure_gamebar_request_accepted(&response)?;
-        cache.session = Some(session_message);
-        cache.state = None;
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(last, sent)| {
+            *last == state_message && sent.elapsed() < Duration::from_secs(2)
+        });
+    let query = serde_json::json!({"protocol_version": 1, "type": "get-overlay-state"});
+    let message = if unchanged { &query } else { &state_message };
+    let result = gamebar_request(GAMEBAR_PIPE, message, GAMEBAR_IPC_TIMEOUT).await;
+    let mut last = LAST_GAMEBAR_STATE.lock().unwrap();
+    let snapshot = match result {
+        Ok(response) => response,
+        Err(error) => {
+            *last = None;
+            return Err(error);
+        }
+    };
+    if !unchanged {
+        *last = Some((state_message, Instant::now()));
     }
-    let should_verify = cache
-        .last_verified_at
-        .is_none_or(|last| last.elapsed() >= Duration::from_secs(2));
-    if cache.state.as_ref() != Some(&state_message) || should_verify {
-        let response = send_gamebar_message_locked(state_message.clone())?;
-        ensure_gamebar_request_accepted(&response)?;
-        cache.state = Some(state_message);
-        cache.last_verified_at = Some(Instant::now());
+    // An older widget or a restarted bridge may acknowledge without rendering.
+    let matches_session = snapshot["enabled"] == config.enabled
+        && snapshot["active"] == widget_active
+        && (!widget_active || snapshot["model_id"].as_str() == config.model_id.as_deref());
+    if !matches_session {
+        *last = None;
     }
-    Ok(())
+    Ok(matches_session && config.enabled && widget_active && snapshot["rendering"] == true)
 }
 
 fn ensure_gamebar_request_accepted(response: &serde_json::Value) -> Result<(), String> {
@@ -532,22 +544,37 @@ fn ensure_gamebar_request_accepted(response: &serde_json::Value) -> Result<(), S
         .to_owned())
 }
 
-fn send_gamebar_message_locked(message: serde_json::Value) -> Result<serde_json::Value, String> {
-    let mut pipe = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(GAMEBAR_PIPE)
-        .map_err(|error| format!("Game Bar companion pipe is unavailable: {error}"))?;
-    let mut payload = serde_json::to_vec(&message).map_err(|error| error.to_string())?;
-    payload.push(b'\n');
-    pipe.write_all(&payload).map_err(|error| error.to_string())?;
-    pipe.flush().map_err(|error| error.to_string())?;
-
-    let mut response = String::new();
-    BufReader::new(pipe)
-        .read_line(&mut response)
-        .map_err(|error| error.to_string())?;
-    serde_json::from_str(&response).map_err(|error| error.to_string())
+async fn gamebar_request(
+    path: &str,
+    message: &serde_json::Value,
+    deadline: Duration,
+) -> Result<serde_json::Value, String> {
+    // Dropping the async pipe on timeout cancels pending I/O. A blocked bridge
+    // cannot retain a worker, a lock or an in-flight flag across future polls.
+    tokio::time::timeout(deadline, async {
+        let mut pipe = ClientOptions::new()
+            .open(path)
+            .map_err(|error| format!("Game Bar companion pipe is unavailable: {error}"))?;
+        let mut payload = serde_json::to_vec(message).map_err(|error| error.to_string())?;
+        payload.push(b'\n');
+        pipe.write_all(&payload)
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut line = String::new();
+        BufReader::new(pipe)
+            .take(64 * 1024)
+            .read_line(&mut line)
+            .await
+            .map_err(|error| error.to_string())?;
+        if !line.ends_with('\n') {
+            return Err("Incomplete or oversized Game Bar reply".into());
+        }
+        let response = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+        ensure_gamebar_request_accepted(&response)?;
+        Ok(response)
+    })
+    .await
+    .map_err(|_| "Game Bar IPC timed out".to_owned())?
 }
 
 fn capture_overlay_window<R: Runtime>(
@@ -605,8 +632,12 @@ fn apply_overlay_window<R: Runtime>(
     let target_rect = windows::Win32::Foundation::RECT {
         left: state.x,
         top: state.y,
-        right: state.x.saturating_add(state.width.min(i32::MAX as u32) as i32),
-        bottom: state.y.saturating_add(state.height.min(i32::MAX as u32) as i32),
+        right: state
+            .x
+            .saturating_add(state.width.min(i32::MAX as u32) as i32),
+        bottom: state
+            .y
+            .saturating_add(state.height.min(i32::MAX as u32) as i32),
     };
     let overlay_rect = overlay_rect_for_target(&target_rect, &original_frame.rect);
     unsafe {
@@ -643,9 +674,15 @@ fn overlay_rect_for_target(
         .min(target_height);
     let inset = 16;
     let right = target.right;
-    let left = right.saturating_sub(width).saturating_sub(inset).max(target.left);
+    let left = right
+        .saturating_sub(width)
+        .saturating_sub(inset)
+        .max(target.left);
     let bottom = target.bottom;
-    let top = target.top.saturating_add(inset).min(bottom.saturating_sub(height));
+    let top = target
+        .top
+        .saturating_add(inset)
+        .min(bottom.saturating_sub(height));
 
     windows::Win32::Foundation::RECT {
         left,
@@ -693,7 +730,11 @@ fn restore_overlay_window<R: Runtime>(
         .map_err(|error| error.to_string())?;
         let _ = ShowWindow(
             hwnd,
-            if frame.was_visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
+            if frame.was_visible {
+                SW_SHOWNOACTIVATE
+            } else {
+                SW_HIDE
+            },
         );
     }
     Ok(())
@@ -711,16 +752,14 @@ fn hide_overlay_window<R: Runtime>(app_handle: &AppHandle<R>) -> Result<(), Stri
 }
 
 fn process_name_for_pid(process_id: u32) -> Option<String> {
-    let snapshot = unsafe {
-        CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?
-    };
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()? };
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
     };
     let result = unsafe {
         if Process32FirstW(snapshot, &mut entry).is_err() {
-            return None
+            return None;
         } else {
             loop {
                 if entry.th32ProcessID == process_id {
@@ -1012,6 +1051,43 @@ mod tests {
     use crate::commands::GameModeConfig;
     use windows::Win32::System::Diagnostics::ToolHelp::PROCESSENTRY32W;
     use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+
+    #[test]
+    fn unresponsive_gamebar_pipe_does_not_block_the_next_poll() {
+        use std::time::Duration;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::windows::named_pipe::ServerOptions;
+        tauri::async_runtime::block_on(async {
+            let path = format!(
+                r"\\.\pipe\MochiPaw.GameBarOverlay.Test.{}",
+                std::process::id()
+            );
+            let stalled = ServerOptions::new().create(&path).unwrap();
+            let query = serde_json::json!({"type":"get-overlay-state"});
+            let result = super::gamebar_request(&path, &query, Duration::from_millis(100)).await;
+            assert_eq!(result.unwrap_err(), "Game Bar IPC timed out");
+            drop(stalled);
+
+            let mut server = ServerOptions::new().create(&path).unwrap();
+            let responder = tauri::async_runtime::spawn(async move {
+                server.connect().await.unwrap();
+                let mut request = String::new();
+                BufReader::new(&mut server)
+                    .read_line(&mut request)
+                    .await
+                    .unwrap();
+                assert!(request.contains("get-overlay-state"));
+                server
+                    .write_all(b"{\"accepted\":true,\"rendering\":true}\n")
+                    .await
+                    .unwrap();
+                server
+            });
+            let result = super::gamebar_request(&path, &query, Duration::from_secs(2)).await;
+            assert_eq!(result.unwrap()["rendering"], true);
+            responder.await.unwrap();
+        });
+    }
 
     #[test]
     fn normalizes_processes_case_insensitively_and_ignores_blanks() {

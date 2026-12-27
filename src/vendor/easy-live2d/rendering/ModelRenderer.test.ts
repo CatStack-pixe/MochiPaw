@@ -48,6 +48,7 @@ function glHarness() {
       if (name === gl.NO_ERROR) return 0
       return 0
     },
+    isContextLost: () => false,
     isEnabled: () => false,
     getError: () => { errors += 1; return 0 },
     viewport: () => { viewportCalls += 1 },
@@ -132,4 +133,20 @@ test('samples WebGL errors only when diagnostics are explicitly enabled', () => 
   } finally {
     Config.WebGLDiagnosticsEnable = previous
   }
+})
+
+test('drops incomplete GL state before the context loss event is delivered', () => {
+  const view = new ViewTransform()
+  const viewport = { x: 0, y: 0, width: 100, height: 100 }
+  view.initialize(viewport)
+  const renderer = new ModelRenderer(view)
+  const harness = glHarness()
+  harness.gl.getParameter = () => null
+  harness.gl.isContextLost = () => true
+  renderer.setGl(harness.gl as unknown as WebGLRenderingContext)
+  const time = { update: () => {}, deltaTime: 0 } as unknown as TimeManager
+  const model = modelHarness(() => assert.fail('must not draw with a lost context'))
+  renderer.render(model, viewport, time)
+  assert.equal(harness.viewportCalls(), 0)
+  assert.equal(renderer.getRuntimeDiagnostics().frameCount, 0)
 })

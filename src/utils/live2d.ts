@@ -593,6 +593,10 @@ class Live2d {
     expressionManager?.stopAllMotions()
   }
 
+  public setLipSyncInput(sample?: () => number) {
+    this.model?.setLipSyncInput(sample)
+  }
+
   public getParameterValueRange(id: string) {
     return this.model?.getParameterValueRangeById(id)
   }

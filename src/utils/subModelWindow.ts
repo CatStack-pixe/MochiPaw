@@ -55,7 +55,8 @@ async function openSubModelWindowNow(instance: SubModelInstance) {
   let creationCancelled = false
 
   const createWindow = async () => {
-    if (platform() === 'windows') {
+    const os = platform()
+    if (os === 'windows') {
       await invoke('create_sub_model_window', {
         instanceId: instance.id,
         x: instance.window.x,
@@ -76,6 +77,7 @@ async function openSubModelWindowNow(instance: SubModelInstance) {
         transparent: true,
         decorations: false,
         alwaysOnTop: instance.window.alwaysOnTop,
+        visibleOnAllWorkspaces: os === 'macos',
         skipTaskbar: true,
         maximizable: false,
         visible: false,

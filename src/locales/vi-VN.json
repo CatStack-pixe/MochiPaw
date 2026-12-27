@@ -77,6 +77,28 @@
     "preference": {
       "title": "Tùy chỉnh",
       "cat": {
+        "microphone": {
+          "device": "Thiết bị đầu vào",
+          "systemDefault": "Mặc định của hệ thống",
+          "unnamed": "Micrô {number}",
+          "disconnected": "Micrô đã ngắt kết nối. Hãy kết nối lại rồi thử lại hoặc dùng thiết bị mặc định của hệ thống.",
+          "retry": "Thử lại",
+          "useDefault": "Dùng mặc định",
+          "title": "Micrô",
+          "enable": "Đồng bộ khẩu hình cho thú cưng chính",
+          "privacy": "Chỉ phân tích âm lượng trên thiết bị, không lưu hoặc gửi âm thanh. Micrô sẽ tắt khi bạn ẩn thú cưng, đổi mô hình hoặc thoát ứng dụng.",
+          "off": "Đã tắt",
+          "requesting": "Đang chờ cấp quyền truy cập micrô…",
+          "active": "Đang dùng micrô",
+          "denied": "Quyền truy cập bị từ chối. Hãy cấp quyền trong cài đặt hệ thống rồi thử lại.",
+          "unavailable": "Không thể dùng micrô. Hãy kiểm tra thiết bị đầu vào rồi thử lại.",
+          "unsupported": "WebView này không hỗ trợ đầu vào micrô.",
+          "noModel": "Mô hình hiện tại không có tham số khẩu hình tương thích.",
+          "hidden": "Hãy hiển thị thú cưng chính và đợi tải xong trước khi bật.",
+          "sensitivity": "Độ nhạy",
+          "threshold": "Ngưỡng nhiễu",
+          "smoothing": "Thời gian làm mượt"
+        },
         "title": "Mèo",
         "labels": {
           "modelSettings": "Cài đặt Mô hình",

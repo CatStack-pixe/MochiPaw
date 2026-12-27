@@ -6,6 +6,7 @@ namespace MochiPaw.GameBarWidget.Tests
 {
     public class OverlayProtocolTests
     {
+        private readonly OverlayProtocol protocol = new OverlayProtocol();
         private const string Prefix = "overlay.";
 
         private static ValueSet Request(string type, params (string Key, object Value)[] fields)
@@ -38,7 +39,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void NullRequest_IsRejected()
         {
-            var response = OverlayProtocol.Handle(null, new Dictionary<string, object>());
+            var response = protocol.Handle(null, new Dictionary<string, object>());
             AssertRejected(response, "request is missing");
             Assert.False(response.ContainsKey("type"));
         }
@@ -47,7 +48,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void MissingProtocolVersion_IsRejected()
         {
             var request = new ValueSet { ["type"] = "get-overlay-state" };
-            var response = OverlayProtocol.Handle(request, new Dictionary<string, object>());
+            var response = protocol.Handle(request, new Dictionary<string, object>());
             AssertRejected(response, "unsupported protocol_version");
             Assert.Equal("get-overlay-state", response["type"]);
         }
@@ -66,7 +67,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void UnsupportedProtocolVersion_IsRejected(object version)
         {
             var request = new ValueSet { ["protocol_version"] = version, ["type"] = "get-overlay-state" };
-            AssertRejected(OverlayProtocol.Handle(request, new Dictionary<string, object>()), "unsupported protocol_version");
+            AssertRejected(protocol.Handle(request, new Dictionary<string, object>()), "unsupported protocol_version");
         }
 
         [Theory]
@@ -77,7 +78,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var request = new ValueSet { ["protocol_version"] = OverlayProtocol.CurrentVersion };
             if (type != null) request["type"] = type;
-            var response = OverlayProtocol.Handle(request, new Dictionary<string, object>());
+            var response = protocol.Handle(request, new Dictionary<string, object>());
             AssertRejected(response, "type is required");
             Assert.False(response.ContainsKey("type"));
         }
@@ -86,7 +87,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void UnknownType_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("explode"), new Dictionary<string, object>()),
+                protocol.Handle(Request("explode"), new Dictionary<string, object>()),
                 "unknown message type");
         }
 
@@ -99,7 +100,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetFps_SupportedValues_AreStoredAndEchoed(int fps)
         {
             var settings = new Dictionary<string, object>();
-            var response = OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings);
+            var response = protocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings);
 
             AssertAccepted(response, "set-overlay-fps");
             Assert.Equal(fps, response["target_fps"]);
@@ -118,7 +119,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
+                protocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
                 "target_fps must be 60, 90, or 120");
             Assert.Empty(settings);
         }
@@ -141,7 +142,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
+                protocol.Handle(Request("set-overlay-fps", ("target_fps", fps)), settings),
                 "target_fps must be 60, 90, or 120");
             Assert.Empty(settings);
         }
@@ -150,7 +151,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetFps_MissingValue_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-fps"), new Dictionary<string, object>()),
+                protocol.Handle(Request("set-overlay-fps"), new Dictionary<string, object>()),
                 "target_fps must be 60, 90, or 120");
         }
 
@@ -160,7 +161,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetSession_ValidRequest_StoresAllFields()
         {
             var settings = new Dictionary<string, object>();
-            var response = OverlayProtocol.Handle(Request("set-overlay-session",
+            var response = protocol.Handle(Request("set-overlay-session",
                 ("enabled", true), ("target_fps", 120), ("pass_through", false), ("model_id", "keyboard")), settings);
 
             AssertAccepted(response, "set-overlay-session");
@@ -173,7 +174,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void SetSession_OptionalFieldsOmitted_UsesDefaults()
         {
-            var response = OverlayProtocol.Handle(Request("set-overlay-session",
+            var response = protocol.Handle(Request("set-overlay-session",
                 ("enabled", false), ("target_fps", 90)), new Dictionary<string, object>());
 
             AssertAccepted(response, "set-overlay-session");
@@ -186,7 +187,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session", ("target_fps", 60)), settings),
+                protocol.Handle(Request("set-overlay-session", ("target_fps", 60)), settings),
                 "enabled must be a boolean");
             Assert.Empty(settings);
         }
@@ -197,7 +198,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetSession_NonBooleanEnabled_IsRejected(object enabled)
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", enabled), ("target_fps", 60)),
+                protocol.Handle(Request("set-overlay-session", ("enabled", enabled), ("target_fps", 60)),
                     new Dictionary<string, object>()),
                 "enabled must be a boolean");
         }
@@ -210,7 +211,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", true), ("target_fps", fps)), settings),
+                protocol.Handle(Request("set-overlay-session", ("enabled", true), ("target_fps", fps)), settings),
                 "target_fps must be 60, 90, or 120");
             Assert.Empty(settings);
         }
@@ -219,7 +220,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetSession_MissingFps_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session", ("enabled", true)), new Dictionary<string, object>()),
+                protocol.Handle(Request("set-overlay-session", ("enabled", true)), new Dictionary<string, object>()),
                 "target_fps must be 60, 90, or 120");
         }
 
@@ -227,7 +228,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetSession_NonBooleanPassThrough_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session",
+                protocol.Handle(Request("set-overlay-session",
                     ("enabled", true), ("target_fps", 60), ("pass_through", "yes")), new Dictionary<string, object>()),
                 "pass_through must be a boolean");
         }
@@ -236,7 +237,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetSession_NonStringModelId_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session",
+                protocol.Handle(Request("set-overlay-session",
                     ("enabled", true), ("target_fps", 60), ("model_id", 7)), new Dictionary<string, object>()),
                 "model_id must be a string");
         }
@@ -246,7 +247,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void SetState_ActiveOnly_IsAccepted()
         {
-            var response = OverlayProtocol.Handle(Request("set-overlay-state", ("active", true)),
+            var response = protocol.Handle(Request("set-overlay-state", ("active", true)),
                 new Dictionary<string, object>());
             AssertAccepted(response, "set-overlay-state");
             Assert.Equal(true, response["active"]);
@@ -258,7 +259,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-state", ("target_fps", 90)), settings),
+                protocol.Handle(Request("set-overlay-state", ("target_fps", 90)), settings),
                 "active must be a boolean");
             Assert.Empty(settings);
         }
@@ -269,7 +270,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [InlineData(120)]
         public void SetState_OptionalSupportedFps_IsStored(int fps)
         {
-            var response = OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
+            var response = protocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
                 new Dictionary<string, object>());
             AssertAccepted(response, "set-overlay-state");
             Assert.Equal(fps, response["target_fps"]);
@@ -284,7 +285,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetState_OptionalInvalidFps_IsRejected(object fps)
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
+                protocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", fps)),
                     new Dictionary<string, object>()),
                 "target_fps must be 60, 90, or 120");
         }
@@ -293,7 +294,7 @@ namespace MochiPaw.GameBarWidget.Tests
         public void SetState_NonBooleanEnabled_IsRejected()
         {
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("enabled", 1)),
+                protocol.Handle(Request("set-overlay-state", ("active", true), ("enabled", 1)),
                     new Dictionary<string, object>()),
                 "enabled must be a boolean");
         }
@@ -314,17 +315,17 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var empty = new Dictionary<string, object>();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), empty),
+                protocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), empty),
                 "target_fps must be 60, 90, or 120");
             Assert.False(empty.ContainsKey(Prefix + "active"));
             Assert.Empty(empty);
 
             var seeded = SeededSettings();
-            OverlayProtocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), seeded);
+            protocol.Handle(Request("set-overlay-state", ("active", true), ("target_fps", 144)), seeded);
             Assert.Equal(false, seeded[Prefix + "active"]);
             Assert.Equal(SeededSettings(), seeded);
 
-            var state = OverlayProtocol.Handle(Request("get-overlay-state"), seeded);
+            var state = protocol.Handle(Request("get-overlay-state"), seeded);
             Assert.Equal(false, state["active"]);
         }
 
@@ -342,7 +343,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = SeededSettings();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-state",
+                protocol.Handle(Request("set-overlay-state",
                     ("active", true), ("enabled", true), ("target_fps", 120), ("pass_through", false),
                     ("model_id", "keyboard"), ("process_name", "game.exe"), ("width", 1920),
                     (field, value)), settings),
@@ -362,7 +363,7 @@ namespace MochiPaw.GameBarWidget.Tests
         {
             var settings = SeededSettings();
             AssertRejected(
-                OverlayProtocol.Handle(Request("set-overlay-session",
+                protocol.Handle(Request("set-overlay-session",
                     ("enabled", true), ("target_fps", 120), (field, value)), settings),
                 error);
             Assert.Equal(SeededSettings(), settings);
@@ -371,7 +372,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void SetState_CopiesWindowGeometryIntoSnapshot()
         {
-            var response = OverlayProtocol.Handle(Request("set-overlay-state",
+            var response = protocol.Handle(Request("set-overlay-state",
                 ("active", true),
                 ("process_name", "game.exe"),
                 ("process_id", 4242),
@@ -395,11 +396,75 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void SetState_IntWindowHandleAndDpi_AreWidened()
         {
-            var response = OverlayProtocol.Handle(Request("set-overlay-state",
+            var response = protocol.Handle(Request("set-overlay-state",
                 ("active", true), ("window_handle", 99), ("dpi_scale", 2)), new Dictionary<string, object>());
 
             Assert.Equal(99L, response["window_handle"]);
             Assert.Equal(2.0, response["dpi_scale"]);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RestartedWidget_DoesNotInheritAnOldDesktopSession(bool wasActive)
+        {
+            var settings = SeededSettings();
+            settings[Prefix + "enabled"] = true;
+            settings[Prefix + "active"] = wasActive;
+            settings[Prefix + "model_id"] = "keyboard";
+            settings[Prefix + "target_fps"] = 90;
+
+            var snapshot = protocol.Handle(Request("get-overlay-state"), settings);
+            Assert.False((bool)snapshot["enabled"]);
+            Assert.False((bool)snapshot["active"]);
+            Assert.False((bool)snapshot["rendering"]);
+            Assert.Equal("keyboard", snapshot["model_id"]);
+            Assert.Equal(90, snapshot["target_fps"]);
+        }
+
+        [Fact]
+        public void DesktopTimeout_PollsAndInvalidRequestsCannotKeepAStaleGameAlive()
+        {
+            long now = 0;
+            var session = new OverlayProtocol(() => now);
+            var settings = SeededSettings();
+            var active = Request("set-overlay-state", ("enabled", true), ("active", true));
+            session.Handle(active, settings);
+            now = 4 * System.Diagnostics.Stopwatch.Frequency;
+            Assert.True((bool)session.Handle(Request("get-overlay-state"), settings)["enabled"]);
+            AssertRejected(session.Handle(Request("set-overlay-state", ("active", "invalid")), settings),
+                "active must be a boolean");
+            session.Handle(Request("set-overlay-fps", ("target_fps", 120)), settings);
+            now += System.Diagnostics.Stopwatch.Frequency;
+            var expired = session.Handle(Request("get-overlay-state"), settings);
+            Assert.Equal(OverlayPresentationMode.Preview, OverlayPresentation.Resolve(
+                (bool)expired["enabled"], (bool)expired["active"], true));
+            Assert.False((bool)expired["active"]);
+            Assert.Equal(120, expired["target_fps"]);
+        }
+
+        [Fact]
+        public void ReconnectWithoutInterveningPoll_RequiresNewFrames()
+        {
+            long now = 0;
+            var session = new OverlayProtocol(() => now);
+            var settings = SeededSettings();
+            var active = Request("set-overlay-state", ("enabled", true), ("active", true));
+            session.Handle(active, settings);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 3);
+            now = 4 * System.Diagnostics.Stopwatch.Frequency;
+            Assert.True((bool)session.Handle(active, settings)["rendering"]);
+            now += 2 * System.Diagnostics.Stopwatch.Frequency;
+            Assert.True((bool)session.Handle(Request("get-overlay-state"), settings)["rendering"]);
+            now += 4 * System.Diagnostics.Stopwatch.Frequency;
+            var resumed = session.Handle(active, settings);
+            Assert.True((bool)resumed["active"]);
+            Assert.False((bool)resumed["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 1);
+            Assert.True((bool)session.Handle(Request("get-overlay-state"), settings)["rendering"]);
+            OverlayRenderLease.Invalidate();
         }
 
         // ---- get-overlay-state ----
@@ -407,7 +472,7 @@ namespace MochiPaw.GameBarWidget.Tests
         [Fact]
         public void GetState_EmptySettings_ReturnsDefaults()
         {
-            var response = OverlayProtocol.Handle(Request("get-overlay-state"), new Dictionary<string, object>());
+            var response = protocol.Handle(Request("get-overlay-state"), new Dictionary<string, object>());
 
             AssertAccepted(response, "get-overlay-state");
             Assert.Equal(false, response["enabled"]);
@@ -425,8 +490,8 @@ namespace MochiPaw.GameBarWidget.Tests
         public void GetState_ReflectsPreviouslyStoredSettings()
         {
             var settings = new Dictionary<string, object>();
-            OverlayProtocol.Handle(Request("set-overlay-fps", ("target_fps", 90)), settings);
-            var response = OverlayProtocol.Handle(Request("get-overlay-state"), settings);
+            protocol.Handle(Request("set-overlay-fps", ("target_fps", 90)), settings);
+            var response = protocol.Handle(Request("get-overlay-state"), settings);
 
             Assert.Equal(90, response["target_fps"]);
         }
@@ -435,9 +500,57 @@ namespace MochiPaw.GameBarWidget.Tests
         public void GetState_CorruptStoredFps_FallsBackToDefault()
         {
             var settings = new Dictionary<string, object> { [Prefix + "target_fps"] = "fast" };
-            var response = OverlayProtocol.Handle(Request("get-overlay-state"), settings);
+            var response = protocol.Handle(Request("get-overlay-state"), settings);
 
             Assert.Equal(60, response["target_fps"]);
+        }
+
+        [Fact]
+        public void LeaseRequiresVisibleMatchingFramesAndExpires()
+        {
+            OverlayRenderLease.Invalidate();
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 0);
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            Assert.True(OverlayRenderLease.IsRendering(true, true, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(true, false, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(false, true, "standard"));
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "keyboard"));
+            OverlayRenderLease.SetEligibility(false, "standard");
+            OverlayRenderLease.SetEligibility(true, "standard");
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.RecordHeartbeat("standard", 20);
+            System.Threading.Thread.Sleep(2100);
+            Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.Invalidate();
+        }
+
+        [Fact]
+        public void ProtocolRevokesAcknowledgementOnChangeDisableAndReactivation()
+        {
+            var settings = new Dictionary<string, object>();
+            ValueSet State(string model, bool enabled, bool active) =>
+                protocol.Handle(Request("set-overlay-state",
+                    ("enabled", enabled), ("active", active), ("model_id", model)), settings);
+
+            Assert.Equal(false, State("standard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "standard");
+            OverlayRenderLease.RecordHeartbeat("standard", 30);
+            Assert.Equal(true, State("standard", true, true)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "keyboard");
+            OverlayRenderLease.RecordHeartbeat("standard", 30);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.RecordHeartbeat("keyboard", 30);
+            Assert.Equal(true, State("keyboard", true, true)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, false)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
+            OverlayRenderLease.SetEligibility(true, "keyboard");
+            OverlayRenderLease.RecordHeartbeat("keyboard", 30);
+            Assert.Equal(false, State("keyboard", false, false)["rendering"]);
+            Assert.Equal(false, State("keyboard", true, true)["rendering"]);
         }
     }
 }

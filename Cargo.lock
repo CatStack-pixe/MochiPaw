@@ -3098,6 +3098,7 @@ name = "mochi-paw"
 version = "1.2.3-1"
 dependencies = [
  "base64 0.22.1",
+ "crc32fast",
  "ed25519-dalek",
  "evdev",
  "fs_extra",
@@ -5723,6 +5724,7 @@ dependencies = [
  "tauri",
  "tauri-nspanel",
  "tauri-plugin",
+ "tokio",
  "webview2-com",
  "windows",
 ]

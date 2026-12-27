@@ -2,7 +2,7 @@
   <!--
     Unit tests for the Game Bar widget protocol logic.
     The widget itself is a UWP app that cannot be referenced from a .NET 8 test project,
-    so the platform-independent source files are compiled in directly.
+    so the protocol, service and pipe source files are compiled in directly.
   -->
   <PropertyGroup>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -14,6 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Bridge\PipeExchange.cs" Link="Linked\PipeExchange.cs" />
+    <Compile Include="..\GameBarOverlayService.cs" Link="Linked\GameBarOverlayService.cs" />
     <Compile Include="..\OverlayProtocol.cs" Link="Linked\OverlayProtocol.cs" />
     <Compile Include="..\OverlayPresentation.cs" Link="Linked\OverlayPresentation.cs" />
   </ItemGroup>

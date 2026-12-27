@@ -28,6 +28,7 @@ and commercial licensing information.
 
 - Customizable Live2D desktop pet in a transparent, always-on-top window.
 - Keyboard, mouse, and gamepad input that drives typing behaviors, motions, and expressions.
+- Optional [microphone lip sync](docs/microphone.md) for the main pet, with local volume analysis.
 - Import, organize, rename, and manage multiple Live2D models and desktop pets.
 - Built-in Pomodoro timer and daily typing statistics.
 - Tray controls, preferences, global shortcuts, autostart, and update management.

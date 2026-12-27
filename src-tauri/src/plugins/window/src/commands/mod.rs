@@ -10,6 +10,7 @@ pub static MAIN_WINDOW_LABEL: &str = "main";
 pub static PREFERENCE_WINDOW_LABEL: &str = "preference";
 pub static GAME_MODE_CHANGED_EVENT: &str = "game-mode-changed";
 pub static OVERLAY_STATE_CHANGED_EVENT: &str = "overlay-state-changed";
+pub static GAMEBAR_RENDERER_SUSPENDED_EVENT: &str = "gamebar-renderer-suspended";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +43,7 @@ pub struct OverlayWindowState {
     pub target_fps: u16,
     pub model_id: Option<String>,
     pub gamebar_active: bool,
+    pub gamebar_rendering: bool,
     pub error: Option<String>,
 }
 
@@ -103,8 +105,9 @@ pub async fn set_game_mode<R: Runtime>(
 #[command]
 pub async fn set_overlay_session<R: Runtime>(
     _app_handle: AppHandle<R>,
-    _config: OverlaySessionConfig,
+    config: OverlaySessionConfig,
 ) -> Result<OverlayWindowState, String> {
+    let _ = config;
     Ok(OverlayWindowState::default())
 }
 
@@ -119,6 +122,23 @@ pub async fn get_overlay_window_state<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::normalize_overlay_target_fps;
+
+    #[test]
+    fn overlay_ipc_uses_camel_case_in_both_directions() {
+        let config: super::OverlaySessionConfig = serde_json::from_value(serde_json::json!({
+            "enabled": true, "targetFps": 120, "backend": "gamebar", "modelId": "keyboard"
+        }))
+        .unwrap();
+        assert_eq!(config.target_fps, 120);
+        let state = super::OverlayWindowState {
+            target_fps: config.target_fps,
+            gamebar_rendering: true,
+            ..Default::default()
+        };
+        let json = serde_json::to_value(state).unwrap();
+        assert_eq!(json["targetFps"], 120);
+        assert_eq!(json["gamebarRendering"], true);
+    }
 
     #[test]
     fn normalizes_overlay_target_fps_to_supported_values() {

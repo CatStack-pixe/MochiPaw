@@ -25,6 +25,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         ])
         .on_webview_ready(|webview| {
             if let Some(window) = webview.app_handle().get_webview_window(webview.label()) {
+                #[cfg(target_os = "macos")]
+                commands::configure_submodel_spaces(&window);
                 commands::apply_current_game_mode(&window);
             }
         })

@@ -77,6 +77,12 @@ export class ModelRenderer {
     const gl = this._gl
     if (gl) {
       this._saveGlState(gl)
+      // Loss can precede the canvas event. Discard the partial snapshot
+      // before attempting to use null viewport or color-mask parameters.
+      if (gl.isContextLost()) {
+        this._savedState = null
+        return
+      }
       const glViewport = this._toGlViewport(gl, viewport)
       const scissorViewport = this._getScissorViewport(gl, glViewport)
       if (scissorViewport.width <= 0 || scissorViewport.height <= 0) {

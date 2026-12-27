@@ -4,7 +4,6 @@ using System;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Foundation.Collections;
-using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -20,7 +19,9 @@ namespace MochiPaw.GameBarWidget
         private string selectedModelId = "standard";
         private int actualFps = -1;
         private bool live2DReady;
+        private bool modelLoaded;
         private bool? lastPostedVisibility;
+        private bool? lastPostedControls;
         private uint? lastPostedTargetFps;
         private string lastPostedModelId;
         private DispatcherTimer stateTimer;
@@ -50,6 +51,9 @@ namespace MochiPaw.GameBarWidget
             }
             catch (Exception error)
             {
+                live2DReady = false;
+                modelLoaded = false;
+                OverlayRenderLease.Invalidate();
                 TargetText.Text = $"WebView2 initialization failed: {error.Message}";
             }
         }
@@ -63,7 +67,7 @@ namespace MochiPaw.GameBarWidget
                 widget.WindowBoundsChanged += WidgetWindowBoundsChanged;
             }
 
-            _ = RefreshStateAsync();
+            ReadStoredOverlayState();
             stateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             stateTimer.Tick += StateTimerTick;
             stateTimer.Start();
@@ -71,6 +75,9 @@ namespace MochiPaw.GameBarWidget
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
+            live2DReady = false;
+            modelLoaded = false;
+            OverlayRenderLease.Invalidate();
             if (stateTimer != null)
             {
                 stateTimer.Stop();
@@ -97,6 +104,9 @@ namespace MochiPaw.GameBarWidget
             Live2DView.Visibility = args.IsSuccess ? Visibility.Visible : Visibility.Collapsed;
             if (!args.IsSuccess)
             {
+                live2DReady = false;
+                modelLoaded = false;
+                OverlayRenderLease.Invalidate();
                 TargetText.Text = $"Live2D widget load failed: {args.WebErrorStatus}";
                 return;
             }
@@ -117,9 +127,47 @@ namespace MochiPaw.GameBarWidget
                     case "widget-ready":
                         live2DReady = true;
                         lastPostedVisibility = null;
+                        lastPostedControls = null;
                         lastPostedTargetFps = null;
                         lastPostedModelId = null;
                         ApplyOverlayState();
+                        break;
+                    case "model-loading":
+                        if (ReadMessageString(message, "modelId") == selectedModelId)
+                        {
+                            modelLoaded = false;
+                            OverlayRenderLease.Invalidate();
+                            ApplyOverlayState();
+                        }
+                        break;
+                    case "model-ready":
+                        if (ReadMessageString(message, "modelId") == selectedModelId)
+                        {
+                            modelLoaded = true;
+                            ApplyOverlayState();
+                        }
+                        break;
+                    case "model-failed":
+                    case "model-unloaded":
+                    case "render-failed":
+                        var failedModelId = ReadMessageString(message, "modelId");
+                        if (String.IsNullOrEmpty(failedModelId) || failedModelId == selectedModelId)
+                        {
+                            modelLoaded = false;
+                            OverlayRenderLease.Invalidate();
+                            ApplyOverlayState();
+                        }
+                        break;
+                    case "render-heartbeat":
+                        var heartbeatModelId = ReadMessageString(message, "modelId");
+                        var renderedFrames = ReadMessageInt(message, "frames");
+                        UpdateRenderLeaseEligibility();
+                        if (CurrentPresentationMode() == OverlayPresentationMode.FollowingGame &&
+                            live2DReady && modelLoaded &&
+                            heartbeatModelId == selectedModelId)
+                        {
+                            OverlayRenderLease.RecordHeartbeat(heartbeatModelId, renderedFrames);
+                        }
                         break;
                     case "fps-stat":
                         if (message.TryGetValue("actualFPS", out var actualValue))
@@ -132,8 +180,32 @@ namespace MochiPaw.GameBarWidget
             }
             catch (Exception error)
             {
+                modelLoaded = false;
+                OverlayRenderLease.Invalidate();
                 TargetText.Text = $"Invalid Live2D IPC message: {error.Message}";
             }
+        }
+
+        private static string ReadMessageString(JsonObject message, string key)
+        {
+            return message.TryGetValue(key, out var value) &&
+                value.ValueType == JsonValueType.String
+                ? value.GetString()
+                : String.Empty;
+        }
+
+        private static int ReadMessageInt(JsonObject message, string key)
+        {
+            if (!message.TryGetValue(key, out var value) ||
+                value.ValueType != JsonValueType.Number)
+            {
+                return 0;
+            }
+
+            var number = value.GetNumber();
+            return number > 0 && number <= Int32.MaxValue && Math.Floor(number) == number
+                ? (int)number
+                : 0;
         }
 
         private void WidgetVisibleChanged(XboxGameBarWidget sender, object args)
@@ -146,24 +218,6 @@ namespace MochiPaw.GameBarWidget
             TargetText.Text = $"Widget {sender.WindowBounds.Width:0}×{sender.WindowBounds.Height:0}";
         }
 
-        private async System.Threading.Tasks.Task RefreshStateAsync()
-        {
-            try
-            {
-                var response = await OverlayAppService.SendAsync(new ValueSet
-                {
-                    ["protocol_version"] = OverlayProtocol.CurrentVersion,
-                    ["type"] = "get-overlay-state",
-                });
-                UpdateOverlayState(response);
-            }
-            catch (Exception error)
-            {
-                TargetText.Text = $"Overlay service unavailable: {error.Message}";
-            }
-            ReadStoredOverlayState();
-        }
-
         private void StateTimerTick(object sender, object args)
         {
             ReadStoredOverlayState();
@@ -171,20 +225,14 @@ namespace MochiPaw.GameBarWidget
 
         private void ReadStoredOverlayState()
         {
-            var settings = ApplicationData.Current.LocalSettings.Values;
-            var state = new ValueSet();
-            foreach (var pair in settings)
-            {
-                if (pair.Key.StartsWith("overlay.", StringComparison.Ordinal))
-                {
-                    state[pair.Key.Substring("overlay.".Length)] = pair.Value;
-                }
-            }
-            UpdateOverlayState(state);
+            // Use the service's locked snapshot so polling cannot observe a
+            // partially written state or resurrect a disconnected session.
+            UpdateOverlayState(OverlayProtocol.Shared.ReadStoredState());
         }
 
         private void UpdateOverlayState(ValueSet state)
         {
+            var previousModelId = selectedModelId;
             if (state.TryGetValue("target_fps", out var fpsValue) &&
                 fpsValue is int fps &&
                 (fps == 60 || fps == 90 || fps == 120))
@@ -201,6 +249,11 @@ namespace MochiPaw.GameBarWidget
                 enabledValue is bool isEnabled && isEnabled;
             targetActive = state.TryGetValue("active", out var activeValue) &&
                 activeValue is bool isActive && isActive;
+            if (!String.Equals(previousModelId, selectedModelId, StringComparison.Ordinal))
+            {
+                modelLoaded = false;
+                OverlayRenderLease.Invalidate();
+            }
             ApplyOverlayState();
         }
 
@@ -218,6 +271,7 @@ namespace MochiPaw.GameBarWidget
         {
             var gameBarVisible = IsWidgetVisible();
             var renderVisible = OverlayPresentation.ShouldRender(CurrentPresentationMode());
+            UpdateRenderLeaseEligibility();
             Live2DView.Visibility = renderVisible ? Visibility.Visible : Visibility.Collapsed;
             UpdateStatus();
             if (!live2DReady) return;
@@ -248,11 +302,26 @@ namespace MochiPaw.GameBarWidget
                     ["modelId"] = JsonValue.CreateStringValue(selectedModelId),
                 });
             }
-            PostToLive2D(new JsonObject
+            if (lastPostedControls != gameBarVisible)
             {
-                ["type"] = JsonValue.CreateStringValue("set-controls-visible"),
-                ["controlsVisible"] = JsonValue.CreateBooleanValue(gameBarVisible),
-            });
+                lastPostedControls = gameBarVisible;
+                PostToLive2D(new JsonObject
+                {
+                    ["type"] = JsonValue.CreateStringValue("set-controls-visible"),
+                    ["controlsVisible"] = JsonValue.CreateBooleanValue(gameBarVisible),
+                });
+            }
+        }
+
+        private void UpdateRenderLeaseEligibility()
+        {
+            var followsActiveGame =
+                widget != null &&
+                widget.Visible &&
+                CurrentPresentationMode() == OverlayPresentationMode.FollowingGame &&
+                live2DReady &&
+                modelLoaded;
+            OverlayRenderLease.SetEligibility(followsActiveGame, selectedModelId);
         }
 
         private void UpdateStatus()

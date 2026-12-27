@@ -34,6 +34,7 @@ export class Live2DModel extends CubismUserModel {
    * 统一应用，确保用户设定值优先级最高且跨帧持久有效。
    */
   private _parameterOverrides = new ParameterOverrideMap()
+  private lipSyncInput?: { indices: number[], sample: () => number }
 
   readonly motionCtrl: MotionController
   readonly expressionCtrl: ExpressionController
@@ -187,6 +188,12 @@ export class Live2DModel extends CubismUserModel {
     if (this._physics)
       this._physics.evaluate(this._model, deltaTime)
 
+    if (this.lipSyncInput) {
+      const { indices, sample } = this.lipSyncInput
+      const level = sample()
+      for (const index of indices)
+        this._model.setParameterValueByIndex(index, level)
+    }
     // 应用用户持久化参数覆盖（最高优先级，在所有系统更新之后写入）
     this._applyParameterOverrides()
 
@@ -268,6 +275,19 @@ export class Live2DModel extends CubismUserModel {
       result.push({ name: setting.getExpressionName(i) })
     }
     return result
+  }
+
+  // Apply transient input after saveParameters() so removal immediately
+  // restores motions and expressions without leaving persistent overrides.
+  setLipSyncInput(sample?: () => number): void {
+    this.lipSyncInput = undefined
+    if (!sample || !this._model)
+      return
+    const indices = ['ParamMouthOpenY', 'ParamMouthForm']
+      .map(id => this._model.getParameterIndex(CubismFramework.getIdManager().getId(id)))
+      .filter(index => index >= 0 && index < this._model.getParameterCount())
+    if (indices.length)
+      this.lipSyncInput = { indices, sample }
   }
 
   setParameterValueById(id: string, value: number, weight?: number): void {

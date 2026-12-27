@@ -8,10 +8,11 @@ import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewW
 import { error } from '@tauri-apps/plugin-log'
 import { platform } from '@tauri-apps/plugin-os'
 
-import type { OverlayBackend } from '@/utils/overlay'
+import type { OverlayBackend, OverlaySessionOptions } from '@/utils/overlay'
 
 import { LISTEN_KEY, WINDOW_LABEL } from '../constants'
 import { logInfo } from '../utils/diagnostics'
+import { overlaySessionArgs } from '../utils/overlay'
 
 export type WindowLabel = typeof WINDOW_LABEL[keyof typeof WINDOW_LABEL]
 export type WebviewMemoryTarget = 'normal' | 'low'
@@ -21,15 +22,6 @@ export interface GameModeOptions extends Record<string, unknown> {
   processes: string[]
   alwaysOnTop: boolean
   passThrough: boolean
-}
-
-export interface OverlaySessionOptions extends Record<string, unknown> {
-  enabled: boolean
-  processes?: string[]
-  backend?: OverlayBackend
-  modelId?: string
-  targetFPS?: 60 | 90 | 120
-  passThrough?: boolean
 }
 
 export interface OverlayWindowState {
@@ -46,9 +38,10 @@ export interface OverlayWindowState {
   height: number
   dpiScale: number
   minimized: boolean
-  targetFPS?: 60 | 90 | 120
+  targetFps?: number
   modelId?: string
   gamebarActive?: boolean
+  gamebarRendering?: boolean
   error?: string
 }
 
@@ -130,7 +123,7 @@ export async function setGameMode(options: GameModeOptions): Promise<boolean> {
 
 export async function setOverlaySession(options: OverlaySessionOptions): Promise<OverlayWindowState | undefined> {
   try {
-    return await invoke<OverlayWindowState>(COMMAND.SET_OVERLAY_SESSION, options)
+    return await invoke<OverlayWindowState>(COMMAND.SET_OVERLAY_SESSION, overlaySessionArgs(options))
   } catch (reason) {
     catchWindowError('overlay-session')(reason)
     return undefined

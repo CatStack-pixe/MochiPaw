@@ -13,10 +13,12 @@ import type { OverlayWindowState } from '@/plugins/window'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { useDeviceInputStatus } from '@/composables/useDeviceInputStatus'
+import { useMicrophoneControl } from '@/composables/useMicrophone'
 import { returnMainWindowToScreen } from '@/composables/useWindowState'
 import { getOverlayWindowState } from '@/plugins/window'
 import { useCatStore } from '@/stores/cat'
 import { useModelStore } from '@/stores/model'
+import { microphoneControls } from '@/utils/microphone'
 import {
   getActiveMouseLookSmoothing,
   MOUSE_LOOK_SMOOTHING_MAX,
@@ -35,6 +37,21 @@ const catStore = useCatStore()
 const modelStore = useModelStore()
 const { t } = useI18n()
 const { status: inputStatus } = useDeviceInputStatus()
+const {
+  status: microphoneStatus,
+  request: requestMicrophone,
+  inputs: microphoneInputs,
+  selected: selectedMicrophone,
+  select: selectMicrophone,
+} = useMicrophoneControl()
+const microphoneOptions = computed(() => [
+  { value: 0, label: t('pages.preference.cat.microphone.systemDefault') },
+  ...microphoneInputs.value.map(({ value, label }, index) => ({
+    value,
+    label: label || t('pages.preference.cat.microphone.unnamed', { number: index + 1 }),
+  })),
+])
+const microphoneEnabled = computed(() => microphoneStatus.value === 'active' || microphoneStatus.value === 'requesting')
 const overlayRuntime = ref<OverlayWindowState>()
 let overlayRuntimeTimer: number | undefined
 
@@ -62,8 +79,9 @@ const overlayRuntimeStatus = computed(() => {
   if (!state || state.backend !== catStore.overlay.backend) return undefined
 
   if (catStore.overlay.backend === 'gamebar') {
+    if (state.gamebarRendering) return t('pages.preference.cat.hints.overlayGameBarActive')
+    if (state.backendActive) return t('pages.preference.cat.hints.overlayDesktopActive')
     if (state.error) return t('pages.preference.cat.hints.overlayGameBarUnavailable')
-    if (state.backendActive) return t('pages.preference.cat.hints.overlayGameBarActive')
   } else if (state.backendActive) {
     return t('pages.preference.cat.hints.overlayDesktopActive')
   }
@@ -75,9 +93,15 @@ watch(hideOnHoverSupported, (supported) => {
   if (!supported) catStore.window.hideOnHover = false
 }, { immediate: true })
 
+let refreshingOverlay = false
 async function refreshOverlayRuntime() {
-  const state = await getOverlayWindowState()
-  if (state) overlayRuntime.value = state
+  if (refreshingOverlay || !catStore.overlay.enabled) return
+  refreshingOverlay = true
+  try {
+    overlayRuntime.value = await getOverlayWindowState()
+  } finally {
+    refreshingOverlay = false
+  }
 }
 
 onMounted(() => {
@@ -355,6 +379,68 @@ const typingBehaviorGroupOptions = computed(() => {
         ]"
       />
     </ProListItem>
+  </ProList>
+
+  <ProList :title="$t('pages.preference.cat.microphone.title')">
+    <ProListItem :title="$t('pages.preference.cat.microphone.enable')">
+      <template #description>
+        {{ $t('pages.preference.cat.microphone.privacy') }}
+        <div
+          class="text-color mt-1"
+          role="status"
+        >
+          {{ $t(`pages.preference.cat.microphone.${microphoneStatus}`) }}
+        </div>
+      </template>
+      <Switch
+        :aria-label="$t('pages.preference.cat.microphone.enable')"
+        :checked="microphoneEnabled"
+        @change="value => requestMicrophone(value ? 'start' : 'stop')"
+      />
+    </ProListItem>
+    <ProListItem
+      v-if="microphoneStatus === 'active' && microphoneInputs.length"
+      :title="$t('pages.preference.cat.microphone.device')"
+    >
+      <Select
+        :aria-label="$t('pages.preference.cat.microphone.device')"
+        class="w-64"
+        :options="microphoneOptions"
+        :value="selectedMicrophone"
+        @change="selectMicrophone"
+      />
+    </ProListItem>
+    <ProListItem
+      v-if="microphoneStatus === 'disconnected'"
+      :title="$t('pages.preference.cat.microphone.device')"
+    >
+      <Button @click="requestMicrophone('start')">
+        {{ $t('pages.preference.cat.microphone.retry') }}
+      </Button>
+      <Button
+        v-if="selectedMicrophone"
+        @click="selectMicrophone(0)"
+      >
+        {{ $t('pages.preference.cat.microphone.useDefault') }}
+      </Button>
+    </ProListItem>
+    <template v-if="microphoneEnabled">
+      <ProListItem
+        v-for="(limits, key) in microphoneControls"
+        :key="key"
+        :title="$t(`pages.preference.cat.microphone.${key}`)"
+      >
+        <Slider
+          v-model:value="catStore.microphone[key]"
+          class="w-50"
+          :max="limits.max"
+          :min="limits.min"
+        />
+        <span class="w-14 text-right tabular-nums">
+          {{ catStore.microphone[key] }}{{ key === 'threshold' ? '%' : key === 'smoothing' ? ' ms' : '×' }}
+        </span>
+      </ProListItem>
+    </template>
   </ProList>
 
   <ProList :title="$t('pages.preference.cat.labels.windowSettings')">

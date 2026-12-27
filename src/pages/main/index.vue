@@ -23,6 +23,7 @@ import type { TypingStatsOperationAcknowledgement, TypingStatsOperationRequest }
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useDevice } from '@/composables/useDevice'
 import { useGamepad } from '@/composables/useGamepad'
+import { useMicrophone } from '@/composables/useMicrophone'
 import { useModel } from '@/composables/useModel'
 import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
@@ -50,6 +51,7 @@ import { isImage } from '@/utils/is'
 import live2d from '@/utils/live2d'
 import { requestModelStoreSave } from '@/utils/modelPersistence'
 import { executeModelSwitchTransaction } from '@/utils/modelSwitch'
+import { widgetModelId } from '@/utils/overlay'
 import { join } from '@/utils/path'
 import { isWindows } from '@/utils/platform'
 import { calculatePomodoroWindowLayout, formatPomodoroRemaining } from '@/utils/pomodoroDisplay'
@@ -148,6 +150,12 @@ const {
   syncWindowScale: !isSubModel,
   resizeWindow: isSubModel,
 })
+if (appWindow.label === WINDOW_LABEL.MAIN && !isSubModel) {
+  useMicrophone(live2d, computed(() =>
+    documentVisibility.value === 'visible' && catStore.window.visible && modelStore.modelReady && Boolean(modelSize.value),
+  ), computed(() => activeModel.value?.id))
+}
+
 const { startListening, handleInputEvent: handleDeviceInputEvent, resetInputState: resetDeviceInputState } = useDevice({
   currentModel: activeModel,
   mouseMirror: computed(() => appearanceSettings.value.mouseMirror),
@@ -170,7 +178,12 @@ const { getBaseMenu, getExitMenu } = useAppMenu({
 const backgroundImagePath = ref<string>()
 const live2dCanvas = ref<HTMLCanvasElement | null>(null)
 const gameModeActive = ref(false)
-const { stickActive, handleInputEvent: handleGamepadInputEvent, resetInputState: resetGamepadInputState } = useGamepad({
+const {
+  stickActive,
+  handleInputEvent: handleGamepadInputEvent,
+  resetInputState: resetGamepadInputState,
+  restoreInputState: restoreGamepadInputState,
+} = useGamepad({
   currentModel: activeModel,
   mouseMirror: computed(() => appearanceSettings.value.mouseMirror),
   mouseMirrorY: computed(() => appearanceSettings.value.mouseMirrorY ?? false),
@@ -196,11 +209,41 @@ let lastShortcutResizeAt = 0
 let currentModelLoadVersion = 0
 let explicitModelSwitchInProgress = false
 let modelSwitchRequestInProgress = false
+const gamebarRendererSuspended = ref(false)
+let pendingGamebarRendererSuspension: boolean | undefined
 let pomodoroDisplayTimer: ReturnType<typeof setInterval> | undefined
 let overlayStateTimer: ReturnType<typeof setInterval> | undefined
 let overlayStateRequestInFlight = false
 const modelLoadTrigger = ref(0)
 const pomodoroNow = ref(Date.now())
+
+function applyGamebarRendererHandoff(suspended: boolean) {
+  if (gamebarRendererSuspended.value === suspended) return
+
+  gamebarRendererSuspended.value = suspended
+  if (suspended) {
+    currentModelLoadVersion += 1
+    handleDestroy()
+    modelSize.value = undefined
+    backgroundImagePath.value = undefined
+    clearObject([modelStore.pressedKeys])
+    modelStore.modelReady = true
+    logInfo('[gamebar] released the desktop Live2D renderer after widget handoff')
+    return
+  }
+
+  modelLoadTrigger.value += 1
+  logInfo('[gamebar] restoring the desktop Live2D renderer after widget handoff')
+}
+
+function queueGamebarRendererHandoff(suspended: boolean) {
+  if (explicitModelSwitchInProgress) {
+    pendingGamebarRendererSuspension = suspended
+    return
+  }
+
+  applyGamebarRendererHandoff(suspended)
+}
 
 const pomodoroLayout = computed(() => {
   if (isSubModel || !modelSize.value) return
@@ -388,6 +431,11 @@ useTauriListen<ModelSwitchRequest>(LISTEN_KEY.MODEL_SWITCH_REQUESTED, async ({ p
   } finally {
     explicitModelSwitchInProgress = false
     modelSwitchRequestInProgress = false
+    if (pendingGamebarRendererSuspension !== undefined) {
+      const suspended = pendingGamebarRendererSuspension
+      pendingGamebarRendererSuspension = undefined
+      applyGamebarRendererHandoff(suspended)
+    }
   }
 })
 
@@ -581,9 +629,14 @@ async function loadModel(model: Model, canvas: HTMLCanvasElement, loadTrigger: n
       return false
     }
 
-    logStep('model-load', 'initialize Live2D', modelContext)
-    await handleLoad(canvas)
-    logStep('model-load', 'Live2D initialized', modelContext)
+    if (gamebarRendererSuspended.value) {
+      modelSize.value = undefined
+      logStep('model-load', 'skipped desktop Live2D initialization while Game Bar owns rendering', modelContext)
+    } else {
+      logStep('model-load', 'initialize Live2D', modelContext)
+      await handleLoad(canvas)
+      logStep('model-load', 'Live2D initialized', modelContext)
+    }
 
     if (loadVersion !== currentModelLoadVersion) {
       logStep('model-load', 'cancelled after Live2D initialization', {
@@ -665,6 +718,9 @@ async function loadModel(model: Model, canvas: HTMLCanvasElement, loadTrigger: n
         })
       }
     }
+    if (loadVersion === currentModelLoadVersion && !gamebarRendererSuspended.value && model.mode === 'gamepad') {
+      restoreGamepadInputState()
+    }
     logInfo('[model-load] completed', modelContext)
   } catch (error) {
     if (loadVersion !== currentModelLoadVersion) {
@@ -723,6 +779,15 @@ watch([() => {
     return
   }
 
+  if (gamebarRendererSuspended.value) {
+    logTrace('[model-load] skipped desktop renderer load while Game Bar owns rendering', {
+      windowLabel: appWindow.label,
+      modelId: model.id,
+      loadTrigger,
+    })
+    return
+  }
+
   try {
     await loadModel(model, canvas, loadTrigger)
   } catch {
@@ -768,7 +833,7 @@ if (!isSubModel) {
   })
 }
 
-if (!isSubModel) {
+if (isWindows && !isSubModel) {
   watch([
     () => catStore.overlay.enabled,
     () => catStore.overlay.backend,
@@ -776,7 +841,7 @@ if (!isSubModel) {
     () => catStore.window.gameMode.processes,
     () => catStore.window.passThrough,
     () => catStore.window.visible,
-    () => activeModel.value?.mode,
+    () => widgetModelId(activeModel.value),
   ], ([enabled, backend, targetFPS, processes, passThrough, visible, modelId]) => {
     void setOverlaySession({
       enabled: Boolean(enabled && visible),
@@ -789,10 +854,11 @@ if (!isSubModel) {
   }, { deep: true, immediate: true })
 
   const pollOverlayState = async () => {
-    if (overlayStateRequestInFlight) return
+    if (overlayStateRequestInFlight || (!catStore.overlay.enabled && !gamebarRendererSuspended.value)) return
     overlayStateRequestInFlight = true
     try {
-      await getOverlayWindowState()
+      const state = await getOverlayWindowState()
+      if (state) queueGamebarRendererHandoff(state.backend === 'gamebar' && state.gamebarRendering === true)
     } finally {
       overlayStateRequestInFlight = false
     }
@@ -887,6 +953,12 @@ useTauriListen<boolean>(LISTEN_KEY.GAME_MODE_CHANGED, ({ payload }) => {
     active: payload,
   })
   gameModeActive.value = payload
+})
+
+useTauriListen<boolean>(LISTEN_KEY.GAMEBAR_RENDERER_SUSPENDED, ({ payload }) => {
+  if (isSubModel || !isWindows) return
+
+  queueGamebarRendererHandoff(payload)
 })
 
 useTauriListen<{

@@ -239,6 +239,10 @@ export class Live2DSprite extends Sprite {
     await fn()
   }
 
+  setLipSyncInput(sample?: () => number): void {
+    this._model?.setLipSyncInput(sample)
+  }
+
   stopVoice(): void {
     this._model?.effectCtrl.stopVoice()
   }

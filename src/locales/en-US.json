@@ -77,6 +77,28 @@
     "preference": {
       "title": "Preferences",
       "cat": {
+        "microphone": {
+          "device": "Input device",
+          "systemDefault": "System default",
+          "unnamed": "Microphone {number}",
+          "disconnected": "Microphone disconnected. Reconnect it and retry, or use the system default.",
+          "retry": "Retry",
+          "useDefault": "Use default",
+          "title": "Microphone",
+          "enable": "Lip sync for the main pet",
+          "privacy": "Uses volume only. No audio is saved or sent. Hiding the pet, switching models or quitting turns this off.",
+          "off": "Off",
+          "requesting": "Waiting for microphone access…",
+          "active": "Microphone in use",
+          "denied": "Access denied. Allow microphone access in system settings, then try again.",
+          "unavailable": "Could not access the microphone. Check the input device and try again.",
+          "unsupported": "This webview does not support microphone input.",
+          "noModel": "The current model has no supported mouth parameters.",
+          "hidden": "Show the main pet and wait for it to load before enabling lip sync.",
+          "sensitivity": "Sensitivity",
+          "threshold": "Noise threshold",
+          "smoothing": "Smoothing"
+        },
         "title": "Cat",
         "labels": {
           "modelSettings": "Model Settings",

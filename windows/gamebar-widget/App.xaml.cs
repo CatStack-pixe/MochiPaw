@@ -80,12 +80,14 @@ namespace MochiPaw.GameBarWidget
 
         private void OnWidgetClosed(object sender, CoreWindowEventArgs args)
         {
+            OverlayRenderLease.Invalidate();
             widget = null;
             Window.Current.Closed -= OnWidgetClosed;
         }
 
         private void OnSuspending(object sender, SuspendingEventArgs args)
         {
+            OverlayRenderLease.Invalidate();
         }
     }
 }

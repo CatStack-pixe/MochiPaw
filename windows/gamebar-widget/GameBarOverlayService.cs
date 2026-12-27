@@ -31,17 +31,28 @@ namespace MochiPaw.GameBarWidget
             var requestDeferral = args.GetDeferral();
             try
             {
-                var response = OverlayProtocol.Handle(args.Request.Message);
+                ValueSet response;
+                try
+                {
+                    response = OverlayProtocol.Shared.Handle(args.Request.Message);
+                }
+                catch (Exception error)
+                {
+                    response = new ValueSet
+                    {
+                        ["protocol_version"] = OverlayProtocol.CurrentVersion,
+                        ["accepted"] = false,
+                        ["error"] = error.Message,
+                    };
+                }
+
+                // The bridge may have hit its deadline and closed the service.
+                // A failed reply cannot be retried on the same request.
                 await args.Request.SendResponseAsync(response);
             }
             catch (Exception error)
             {
-                await args.Request.SendResponseAsync(new ValueSet
-                {
-                    ["protocol_version"] = OverlayProtocol.CurrentVersion,
-                    ["accepted"] = false,
-                    ["error"] = error.Message,
-                });
+                System.Diagnostics.Debug.WriteLine($"Overlay response unavailable: {error.Message}");
             }
             finally
             {
