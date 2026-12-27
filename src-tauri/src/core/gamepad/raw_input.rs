@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 //! The Windows Gilrs build uses XInput. Receive DualSense HID reports alongside
-//! it on the same listener thread, without opening devices or polling for USB.
+//! it on the same listener thread, without opening devices or polling for devices.
 use super::{
     GamepadEvent,
-    dualsense::{REPORT_SIZE, State},
+    dualsense::{BT_SIZE, State, supports_size},
     is_session_active,
 };
 use std::{
@@ -132,7 +132,7 @@ impl Listener {
             }
         };
         if let Some(state) = state {
-            for report in reports.chunks_exact(REPORT_SIZE) {
+            for report in reports.chunks_exact(packet.report_size as usize) {
                 if let Some(next) = State::decode(report) {
                     state.apply(next, emit);
                 }
@@ -190,7 +190,7 @@ struct Packet {
     header: RAWINPUTHEADER,
     report_size: u32,
     count: u32,
-    data: [u8; REPORT_SIZE * 16],
+    data: [u8; BT_SIZE * 16],
 }
 
 impl Default for Packet {
@@ -199,7 +199,7 @@ impl Default for Packet {
             header: RAWINPUTHEADER::default(),
             report_size: 0,
             count: 0,
-            data: [0; REPORT_SIZE * 16],
+            data: [0; BT_SIZE * 16],
         }
     }
 }
@@ -208,13 +208,13 @@ impl Packet {
     fn reports(&self, copied: usize) -> Option<&[u8]> {
         if copied > size_of::<Self>()
             || self.header.dwType != RIM_TYPEHID.0
-            || self.report_size as usize != REPORT_SIZE
+            || !supports_size(self.report_size as usize)
             || self.count == 0
         {
             return None;
         }
         let available = copied.checked_sub(offset_of!(Self, data))?;
-        let len = (self.count as usize).checked_mul(REPORT_SIZE)?;
+        let len = (self.count as usize).checked_mul(self.report_size as usize)?;
         self.data.get(..available)?.get(..len)
     }
 }
@@ -227,12 +227,28 @@ mod tests {
     fn validates_batched_reports_and_rejects_partial_copies() {
         let mut packet = Packet::default();
         packet.header.dwType = RIM_TYPEHID.0;
-        packet.report_size = REPORT_SIZE as u32;
+        packet.report_size = BT_SIZE as u32;
         packet.count = 2;
-        let size = offset_of!(Packet, data) + REPORT_SIZE * 2;
-        assert_eq!(packet.reports(size).unwrap().len(), 2 * REPORT_SIZE);
+        let size = offset_of!(Packet, data) + BT_SIZE * 2;
+        assert_eq!(packet.reports(size).unwrap().len(), 2 * BT_SIZE);
         assert!(packet.reports(size - 1).is_none());
         assert!(packet.reports(u32::MAX as usize).is_none());
+        packet.report_size = 10;
+        assert_eq!(
+            packet.reports(offset_of!(Packet, data) + 20).unwrap().len(),
+            20
+        );
+        packet.report_size = 64;
+        assert_eq!(
+            packet
+                .reports(offset_of!(Packet, data) + 128)
+                .unwrap()
+                .len(),
+            128
+        );
+        packet.report_size = 63;
+        assert!(packet.reports(size).is_none());
+        packet.report_size = BT_SIZE as u32;
         packet.count = u32::MAX;
         assert!(packet.reports(size).is_none());
     }

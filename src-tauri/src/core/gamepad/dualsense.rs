@@ -1,15 +1,22 @@
 // SPDX-FileCopyrightText: 2026 InfinityXCat
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-//! Sony DualSense USB reports, mapped to the same controls as Gilrs.
+//! Sony DualSense USB and Bluetooth reports, mapped to the same controls as Gilrs.
 //! Layout reference: https://github.com/ayangweb/BongoCat/pull/986 (ShadyLeaf).
 
 use super::{GamepadEvent, GamepadEventKind};
 
-pub(super) const REPORT_SIZE: usize = 64;
+const USB_SIZE: usize = 64;
+const SIMPLE_SIZE: usize = 10;
+pub(super) const BT_SIZE: usize = 78;
+
+pub(super) fn supports_size(size: usize) -> bool {
+    matches!(size, SIMPLE_SIZE | USB_SIZE | BT_SIZE)
+}
+
 const AXES: [&str; 4] = ["LeftStickX", "LeftStickY", "RightStickX", "RightStickY"];
 // Low four bits are the hat directions, followed by the order of the
-// physical button bits in bytes 8 and 9 of the 0x01 USB input report.
+// physical button bits in the two normalized button bytes.
 const BUTTONS: [&str; 16] = [
     "DPadUp",
     "DPadRight",
@@ -37,12 +44,27 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn decode(report: &[u8]) -> Option<Self> {
-        if report.len() != REPORT_SIZE || report[0] != 0x01 {
-            return None;
-        }
+        // The simple Bluetooth layout can be padded by Windows to 78 bytes.
+        // Extended Bluetooth has a transport byte before the USB payload.
+        // https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_ps5.c
+        let (sticks, triggers, keys) = match (report.first()?, report.len()) {
+            (0x01, USB_SIZE) => (&report[1..5], &report[5..7], &report[8..10]),
+            (0x01, SIMPLE_SIZE | BT_SIZE) => (&report[1..5], &report[8..10], &report[5..7]),
+            (0x31, BT_SIZE) => {
+                let (data, checksum) = report.split_at(BT_SIZE - 4);
+                let mut crc = crc32fast::Hasher::new();
+                crc.update(&[0xa1]); // HID input header
+                crc.update(data);
+                if crc.finalize().to_le_bytes() != checksum {
+                    return None;
+                }
+                (&report[2..6], &report[6..8], &report[9..11])
+            }
+            _ => return None,
+        };
 
         // Hat positions run clockwise from north. 8 is centered.
-        let hat = match report[8] & 0xf {
+        let hat = match keys[0] & 0xf {
             0 => 1,
             1 => 1 | 2,
             2 => 2,
@@ -53,12 +75,12 @@ impl State {
             7 => 8 | 1,
             _ => 0,
         };
-        let mut buttons = u16::from_le_bytes([report[8] & 0xf0 | hat, report[9]]);
+        let mut buttons = u16::from_le_bytes([keys[0] & 0xf0 | hat, keys[1]]);
         // Some devices send the analog travel before setting the digital bit.
-        if report[5] > 15 {
+        if triggers[0] > 15 {
             buttons |= 1 << 10;
         }
-        if report[6] > 15 {
+        if triggers[1] > 15 {
             buttons |= 1 << 11;
         }
 
@@ -68,10 +90,10 @@ impl State {
         };
         Some(Self {
             axes: [
-                axis(report[1]),
-                -axis(report[2]),
-                axis(report[3]),
-                -axis(report[4]),
+                axis(sticks[0]),
+                -axis(sticks[1]),
+                axis(sticks[2]),
+                -axis(sticks[3]),
             ],
             buttons,
         })
@@ -109,8 +131,8 @@ impl State {
 mod tests {
     use super::*;
 
-    fn neutral() -> [u8; REPORT_SIZE] {
-        let mut report = [0; REPORT_SIZE];
+    fn neutral() -> [u8; USB_SIZE] {
+        let mut report = [0; USB_SIZE];
         report[0] = 1;
         report[1..5].fill(128);
         report[8] = 8;
@@ -124,13 +146,38 @@ mod tests {
     }
 
     #[test]
-    fn rejects_truncation_and_bluetooth() {
+    fn rejects_truncation_unknown_ids_and_bad_bluetooth_checksums() {
         assert!(State::decode(&[]).is_none());
-        assert!(State::decode(&neutral()[..10]).is_none());
-        let mut bluetooth = [0; 78];
+        assert!(State::decode(&neutral()[..9]).is_none());
+        assert!(State::decode(&neutral()[..63]).is_none());
+        let mut bluetooth = [0; BT_SIZE];
         bluetooth[0] = 0x31;
         assert!(State::decode(&bluetooth).is_none());
-        assert!(State::decode(&bluetooth[..REPORT_SIZE]).is_none());
+        assert!(State::decode(&bluetooth[..USB_SIZE]).is_none());
+        bluetooth[0] = 0x32;
+        assert!(State::decode(&bluetooth).is_none());
+    }
+
+    #[test]
+    fn bluetooth_layouts_match_usb_and_can_switch_without_duplicate_events() {
+        let mut usb = neutral();
+        usb[1..10].copy_from_slice(&[255, 0, 128, 128, 64, 0, 7, 0x21, 0x80]);
+        let mut simple = [0; BT_SIZE];
+        simple[..10].copy_from_slice(&[1, 255, 0, 128, 128, 0x21, 0x80, 7, 64, 0]);
+        let mut extended = [0; BT_SIZE];
+        extended[..11].copy_from_slice(&[0x31, 0x12, 255, 0, 128, 128, 64, 0, 7, 0x21, 0x80]);
+        // Fixture computed independently with zlib over 0xa1 and the report body.
+        extended[74..].copy_from_slice(&[74, 48, 122, 74]);
+        let mut state = State::default();
+        let expected = changes(&mut state, State::decode(&usb).unwrap());
+        assert_eq!(expected.len(), 7);
+        for report in [&simple[..10], &simple[..], &extended[..]] {
+            let decoded = State::decode(report).unwrap();
+            assert_eq!(changes(&mut State::default(), decoded), expected);
+            assert!(changes(&mut state, State::decode(report).unwrap()).is_empty());
+        }
+        extended[9] ^= 1;
+        assert!(State::decode(&extended).is_none());
     }
 
     #[test]

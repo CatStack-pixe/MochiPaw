@@ -1,10 +1,13 @@
-# Windows USB DualSense
+# Windows DualSense input
 
 Select a gamepad model on the main pet or a sub-pet. Connect a standard Sony
-DualSense over a USB data cable. MochiPaw reads 64-byte USB input reports
-from the gamepad collection of device `054c:0ce6` via Windows Raw Input.
-Gilrs continues to handle XInput controllers. This path does not handle
-Bluetooth reports, DualSense Edge, rumble or adaptive trigger output.
+DualSense with a USB data cable or pair it in Windows Bluetooth settings.
+MochiPaw reads device `054c:0ce6` via Windows Raw Input. Supported formats
+include USB (64 bytes), Bluetooth basic (10 bytes or padded to 78), and
+Bluetooth extended (78 bytes, checked with CRC32). The listener never sends
+commands to change the controller's mode. Gilrs continues to handle XInput
+controllers. DualSense Edge, rumble and adaptive trigger output are outside
+this input path.
 
 The native listener runs only while a pet needs gamepad input. The pets share
 one stream of control names. For a hardware check, turn off remapping software
@@ -25,3 +28,6 @@ that exposes the same physical device as a second virtual controller.
    gamepad models and with only a sub-pet in gamepad mode.
 5. Check an Xbox controller with the DualSense plugged in and at rest, then
    again after unplugging it. The Xbox mappings should remain the same.
+6. Disconnect USB and pair over Bluetooth. Repeat steps 1–5, including
+   turning the pad off while holding a button and reconnecting it. Test
+   Bluetooth again after a game enables extended controller features.

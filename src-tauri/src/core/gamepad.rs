@@ -82,7 +82,7 @@ fn listen_for_gamepad_events<R: Runtime>(app_handle: AppHandle<R>, mut gilrs: Gi
     info!(target: "mochi_paw::gamepad", "gamepad listener thread started session={session}");
     #[cfg(windows)]
     let mut dualsense = raw_input::Listener::start(session).unwrap_or_else(|error| {
-        warn!(target: "mochi_paw::gamepad", "DualSense USB input unavailable, keeping XInput: {error}");
+        warn!(target: "mochi_paw::gamepad", "DualSense input unavailable, keeping XInput: {error}");
         None
     });
     let emit = |gamepad_event: GamepadEvent| {
