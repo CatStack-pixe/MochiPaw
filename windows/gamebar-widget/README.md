@@ -30,6 +30,11 @@ three packaged model folders are selected by the current model's mode. Custom
 imported model files are not currently streamed into the separately packaged
 widget.
 
+As in the desktop pet, each mode's `resources/background.png` (the desk with its
+mouse pad, keyboard or gamepad) is drawn under the Live2D model in a box that
+keeps the model's aspect ratio. The pressed-key highlight images are not shown,
+because the widget does not receive keyboard, mouse or gamepad events.
+
 ## Standalone preview
 
 The widget also works without the desktop app. When MochiPaw desktop has not

@@ -22,6 +22,9 @@ declare global {
   }
 }
 
+const root = document.querySelector<HTMLElement>('#app')!
+const stage = document.querySelector<HTMLElement>('#stage')!
+const background = document.querySelector<HTMLImageElement>('#background')!
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!
 const status = document.querySelector<HTMLOutputElement>('#status')!
 const motionButton = document.querySelector<HTMLButtonElement>('#motion')!
@@ -29,6 +32,8 @@ const expressionButton = document.querySelector<HTMLButtonElement>('#expression'
 const app = new Application()
 
 let sprite: Live2DSprite | undefined
+// Unscaled model size, measured when the model becomes ready, as the desktop pet does.
+let modelSize: { width: number, height: number } | undefined
 let loadGeneration = 0
 let modelId: ModelId = 'standard'
 let targetFPS: TargetFPS = 60
@@ -81,25 +86,49 @@ function getModelBaseUrl(modelId: ModelId) {
 
 function fitModel() {
   const model = sprite
-  const width = canvas.clientWidth
-  const height = canvas.clientHeight
-  if (!model || width <= 0 || height <= 0) return
+  const availableWidth = root.clientWidth
+  const availableHeight = root.clientHeight
+  if (!model || !modelSize || availableWidth <= 0 || availableHeight <= 0) return
+
+  // Fit the model's own frame inside the widget and size the stage to it, so the
+  // background image and the Live2D canvas share one box like the desktop pet.
+  const scale = Math.min(availableWidth / modelSize.width, availableHeight / modelSize.height)
+  const width = Math.max(1, Math.round(modelSize.width * scale))
+  const height = Math.max(1, Math.round(modelSize.height * scale))
+  stage.style.width = `${width}px`
+  stage.style.height = `${height}px`
 
   app.renderer.resize(width, height)
-  const naturalSize = model.getModelCanvasSize()
-  const modelWidth = naturalSize?.width ?? model.width
-  const modelHeight = naturalSize?.height ?? model.height
-  const scale = Math.min(width / modelWidth, height / modelHeight)
   model.scale.set(scale)
   model.anchor.set(0.5)
   model.x = width / 2
   model.y = height / 2
 }
 
+function showBackground(modelBaseUrl: URL | undefined) {
+  background.hidden = true
+  background.onload = null
+  background.onerror = null
+  if (!modelBaseUrl) {
+    background.removeAttribute('src')
+    return
+  }
+  // Custom models may not have a background; the pet is still shown on its own.
+  background.onload = () => {
+    background.hidden = false
+  }
+  background.onerror = () => {
+    background.hidden = true
+  }
+  background.src = new URL('resources/background.png', modelBaseUrl).href
+}
+
 async function loadModel(modelId: ModelId) {
   const generation = ++loadGeneration
   const previous = sprite
   sprite = undefined
+  modelSize = undefined
+  showBackground(undefined)
   if (previous) {
     app.stage.removeChild(previous)
     previous.destroy()
@@ -129,6 +158,12 @@ async function loadModel(modelId: ModelId) {
 
     motionIndex = 0
     expressionIndex = 0
+    const canvasSize = nextSprite.getModelCanvasSize()
+    modelSize = {
+      width: nextSprite.width || canvasSize?.width || 1,
+      height: nextSprite.height || canvasSize?.height || 1,
+    }
+    showBackground(modelBaseUrl)
     fitModel()
     if (overlayVisible) app.start()
     else app.stop()
@@ -136,6 +171,7 @@ async function loadModel(modelId: ModelId) {
   } catch (error) {
     if (generation !== loadGeneration) return
     app.stop()
+    showBackground(undefined)
     setStatus(`Live2D load failed: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
@@ -164,7 +200,8 @@ async function initialize() {
     sendToWidgetHost({ type: 'fps-stat', actualFPS, targetFPS })
   })
   resizeObserver = new ResizeObserver(fitModel)
-  resizeObserver.observe(canvas)
+  // The canvas now takes its size from the stage, so watch the widget area instead.
+  resizeObserver.observe(root)
 
   motionButton.addEventListener('click', () => {
     const current = sprite

@@ -133,9 +133,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gamebar-widget-appx-${{ github.sha }}
+          # The widget is x64-only, so other architectures' framework dependencies
+          # only make the artifact larger.
           path: |
-            windows/gamebar-widget/GameBar/Packages/**/*.appx
-            windows/gamebar-widget/GameBar/Packages/**/*.msix
+            windows/gamebar-widget/GameBar/Packages/*/*.msix
+            windows/gamebar-widget/GameBar/Packages/*/Dependencies/x64/*.appx
           if-no-files-found: error
           retention-days: 14
 

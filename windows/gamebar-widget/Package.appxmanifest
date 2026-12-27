@@ -70,7 +70,9 @@
             </uap3:Properties>
           </uap3:AppExtension>
         </uap3:Extension>
-        <uap:Extension Category="windows.appService" EntryPoint="MochiPaw.GameBarWidget.GameBarOverlayService">
+        <!-- In-process: App.OnBackgroundActivated hosts the service. An EntryPoint would
+             require a separate Windows Runtime Component and fails with 0x80270254. -->
+        <uap:Extension Category="windows.appService">
           <uap:AppService Name="com.catstack.mochipaw.overlay" />
         </uap:Extension>
       </Extensions>

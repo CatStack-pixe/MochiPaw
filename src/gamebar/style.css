@@ -26,11 +26,30 @@ body,
   position: relative;
 }
 
+/* Sized in main.ts to the model's natural aspect ratio, fitted inside the widget. */
+#stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+#background,
 #pet {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+#background {
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+#background[hidden] {
+  display: none;
 }
 
 .controls {
@@ -67,7 +86,10 @@ button {
   color: inherit;
 }
 
-button:hover,
+button:hover {
+  background: #343846;
+}
+
 output {
   position: absolute;
   inset: auto auto 12px 12px;
