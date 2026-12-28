@@ -339,7 +339,17 @@ export function useDevice(options: UseDeviceOptions = {}) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let wasInWindow = false
 
-    return (x: number, y: number) => {
+    return (x?: number, y?: number) => {
+      if (x === undefined || y === undefined) {
+        clearTimeout(timer)
+        timer = undefined
+        if (wasInWindow) {
+          wasInWindow = false
+          document.body.style.setProperty('opacity', 'unset')
+          void updateMainWindowPassThrough(catStore.window.passThrough)
+        }
+        return
+      }
       const { x: winX, y: winY, width, height } = appStore.windowState[WINDOW_LABEL.MAIN] ?? {}
 
       if (isNil(winX) || isNil(winY) || isNil(width) || isNil(height)) return
@@ -516,7 +526,13 @@ export function useDevice(options: UseDeviceOptions = {}) {
     watch(options.overlayActive, (active) => {
       stopCursorSmoothing()
       overlayPoint = undefined
-      if (!active) return
+      if (!active) {
+        void cursorPosition().then(({ x, y }) => {
+          if (!options.overlayActive?.value && options.enableWindowHover && catStore.window.hideOnHover) onHideOnHover(x, y)
+        }).catch(() => {})
+        return
+      }
+      onHideOnHover()
       for (const key of mouseButtons) handleMouseChange(key)
       void cursorPosition().then((position) => {
         if (options.overlayActive?.value && !overlayPoint) overlayPoint = position

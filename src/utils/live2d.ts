@@ -433,6 +433,8 @@ class Live2d {
         `Live2D model initialization timed out after ${LIVE2D_READY_TIMEOUT_MS / 1000} seconds.`,
       )
 
+      if (this.lipSample && this.model === model) model.setLipSyncInput(this.lipSample)
+
       if (!this.renderingEnabled) {
         this.stopTicker('rendering-disabled-after-load')
         logTrace('[live2d] stopped ticker because rendering is disabled', context)

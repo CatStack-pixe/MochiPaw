@@ -155,7 +155,12 @@ const {
 })
 if (appWindow.label === WINDOW_LABEL.MAIN && !isSubModel) {
   useMicrophone(live2d, computed(() =>
-    catStore.window.visible && (gamebarRendererSuspended.value || (documentVisibility.value === 'visible' && modelStore.modelReady && Boolean(modelSize.value))),
+    // Native visibility can change before the handoff event reaches this page.
+    catStore.window.visible && (
+      gamebarRendererSuspended.value
+      || (catStore.overlay.enabled && overlayResourcesReady.value === activeModel.value?.id && Boolean(widgetModelId(activeModel.value)))
+      || (documentVisibility.value === 'visible' && modelStore.modelReady && Boolean(modelSize.value))
+    ),
   ), computed(() => activeModel.value?.id))
 }
 
