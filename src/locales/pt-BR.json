@@ -114,8 +114,6 @@
           "windowSettings": "Configurações da Janela",
           "passThrough": "Bloqueio do Gato",
           "alwaysOnTop": "Sempre no Topo",
-          "gameMode": "Modo de Jogo",
-          "gameProcesses": "Nomes dos processos-alvo",
           "returnToScreen": "Trazer para a Tela",
           "windowSize": "Tamanho da Janela",
           "windowRadius": "Raio da Janela",
@@ -131,11 +129,8 @@
           "qualityEconomy": "Econômica",
           "qualityBalanced": "Equilibrada",
           "qualityNative": "Nativa",
-          "overlayEnabled": "Sobreposição no jogo",
-          "overlayFPS": "Limite de quadros da sobreposição",
-          "overlayBackend": "Modo da sobreposição",
-          "overlayDesktop": "Janela da área de trabalho",
-          "overlayGameBar": "Xbox Game Bar"
+          "overlayEnabled": "Xbox Game Bar",
+          "overlayFPS": "Limite de FPS da Game Bar"
         },
         "hints": {
           "windowRelativeMouseLook": "Quando ativado, a visão do mouse usa os limites da janela do pet; quando desativado, usa os limites do monitor.",
@@ -151,20 +146,19 @@
           "typingExpression": "Quando ativado, a digita??o aciona aleatoriamente um movimento ou express?o do grupo selecionado ap?s um atraso neste intervalo.",
           "passThrough": "Quando ativado, a interação com a janela do gato fica bloqueada e o mouse passa para os aplicativos abaixo.",
           "alwaysOnTop": "Quando ativado, a janela sempre ficará acima de outros aplicativos.",
-          "gameMode": "No Windows, impede que o pet ative a janela ou force repetidamente sua posição acima dos processos de jogo configurados. Tela cheia exclusiva pode ocultar o pet.",
           "returnToScreen": "Move a janela do pet para a area visivel da tela onde esta o ponteiro.",
           "windowSize": "Use o controle deslizante para ajustar rapidamente ou digite uma porcentagem para controle preciso.",
           "autoReleaseDelay": "Devido ao Windows não capturar eventos de liberação de certas teclas de nível do sistema, elas serão automaticamente tratadas como liberadas após um tempo limite.",
           "hideOnHover": "Quando ativado, a janela se oculta automaticamente ao passar o mouse. Você pode definir um atraso; 0 significa ocultar imediatamente.",
           "maxFPS": "Limitar a taxa máxima de quadros para renderização do modelo. Reduzir a taxa de quadros pode diminuir o uso de CPU/GPU.",
           "renderQuality": "Aplica-se a todos os mascotes. Econômica limita a densidade a 1×, Equilibrada a 2× e Nativa segue o monitor. Uma densidade menor reduz buffers da GPU e pode suavizar a imagem; as texturas são preservadas.",
-          "overlayEnabled": "Quando ativado, o mascote aparece sobre uma janela de jogo compatível. Desative para voltar ao comportamento normal na área de trabalho.",
-          "overlayFPS": "Define o limite de renderização do Live2D. O FPS real também depende da taxa de atualização, do jogo e do agendamento do Game Bar.",
-          "overlayBackend": "O modo de área de trabalho funciona em jogos em janela ou sem bordas. O modo Xbox Game Bar requer o widget complementar e é hospedado pelo Game Bar em tela cheia exclusiva.",
-          "overlayWaiting": "Aguardando uma janela de jogo compatível em primeiro plano.",
-          "overlayDesktopActive": "A sobreposição da área de trabalho está anexada à janela de jogo compatível.",
-          "overlayGameBarActive": "O widget do Game Bar está conectado e exibindo a sobreposição.",
-          "overlayGameBarUnavailable": "O widget do Game Bar não está conectado. Compile e instale o widget complementar e fixe-o com Win+G."
+          "overlayEnabled": "Pressione Win+G para abrir e fixar o widget MochiPaw. Quando o widget parar de renderizar, o mascote voltará à área de trabalho.",
+          "overlayFPS": "A taxa real depende da tela, do jogo e do agendamento da Game Bar.",
+          "overlayWaiting": "Aguardando o início da renderização no widget.",
+          "overlayGameBarActive": "O widget está exibindo seu mascote.",
+          "overlayGameBarUnavailable": "Widget indisponível. Verifique se o widget MochiPaw está instalado e abra-o com Win+G.",
+          "overlayHidden": "Mostre o mascote para retomar a sobreposição.",
+          "overlayUnsupported": "A Game Bar aceita apenas modelos integrados por enquanto."
         }
       },
       "general": {
@@ -371,7 +365,6 @@
           "mirrorMode": "Modo Espelho",
           "passThrough": "Bloqueio do Gato",
           "alwaysOnTop": "Sempre no Topo",
-          "gameMode": "Alternar Modo de Jogo",
           "pomodoroToggle": "Iniciar / pausar / retomar Pomodoro",
           "pomodoroReset": "Redefinir Pomodoro",
           "pomodoroSkip": "Pular etapa atual"
@@ -382,7 +375,6 @@
           "mirrorMode": "Alternar o modo espelho do gato.",
           "passThrough": "Alternar se a interação com a janela do gato fica bloqueada.",
           "alwaysOnTop": "Alternar se a janela do gato permanece no topo.",
-          "gameMode": "Alternar o modo de compatibilidade de jogos do Windows.",
           "pomodoroToggle": "Inicia, pausa ou retoma o Pomodoro conforme o estado atual.",
           "pomodoroReset": "Redefine o Pomodoro para o início da etapa atual.",
           "pomodoroSkip": "Conclui e pula a etapa atual do Pomodoro."
@@ -396,7 +388,6 @@
           "appInfo": "Informações do Aplicativo",
           "authorInfo": "Autores",
           "contributors": "Colaboradores do GitHub",
-          "repository": "Repositório do Projeto",
           "license": "Licença",
           "openSource": "Código Aberto",
           "debugMonitor": "Monitor de Depuração",
@@ -408,6 +399,7 @@
           "appInfo": "Copiar informações do aplicativo para incluir em relatórios de bugs.",
           "authorInfo": "Autores e colaboradores do projeto.",
           "contributors": "A lista de colaboradores é gerada a partir do repositório GitHub do MochiPaw no momento do lançamento e fica disponível offline.",
+          "openLinkFailed": "Não foi possível abrir o link. Acesse {url} no navegador.",
           "contributorsLoading": "Carregando informações de colaboradores incluídas no aplicativo...",
           "contributorsUnavailable": "As informações de colaboradores incluídas no aplicativo não estão disponíveis. Reinstale o aplicativo ou tente novamente.",
           "license": "O código e os recursos derivados do BongoCat são licenciados sob MIT. Apenas arquivos criados exclusivamente pela CatStack usam PolyForm Noncommercial 1.0.0. Consulte LICENSE e NOTICE no repositório para escopo, atribuição e termos de terceiros.",
@@ -419,7 +411,7 @@
         "buttons": {
           "checkUpdate": "Verificar atualizações",
           "copy": "Copiar",
-          "openRepository": "Abrir Repositório",
+          "afdian": "Afdian",
           "viewLicense": "Ver Licença",
           "retry": "Tentar novamente",
           "feedbackIssues": "Reportar Problema",

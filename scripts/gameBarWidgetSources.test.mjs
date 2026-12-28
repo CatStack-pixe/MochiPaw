@@ -53,3 +53,21 @@ describe('Game Bar widget manifest', () => {
     assert.match(app, /new GameBarOverlayService\(\)\.Run\(args\.TaskInstance\)/)
   })
 })
+
+describe('Game Bar desktop handoff', () => {
+  const main = read('src/pages/main/index.vue')
+
+  it('restores desktop validation before committing an imported model', () => {
+    const resume = main.indexOf('if (!widgetModelId(targetModel)) applyGamebarRendererHandoff(false)')
+    const select = main.indexOf('modelStore.currentModel = targetModel')
+    const load = main.indexOf('await loadModel(targetModel')
+    assert.ok(resume >= 0 && resume < select && select < load)
+  })
+
+  it('keeps the widget heartbeat independent of hidden WebView timers', () => {
+    const native = read('src-tauri/src/plugins/window/src/commands/windows.rs')
+    assert.ok(native.includes('spawn(monitor_widget('))
+    assert.ok(native.includes('poller.abort()'))
+    assert.doesNotMatch(main, /pollOverlayState|overlayStateTimer/)
+  })
+})

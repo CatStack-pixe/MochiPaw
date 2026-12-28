@@ -5,17 +5,15 @@
 
 <script setup lang="ts">
 import { Button, Divider, Flex, InputNumber, Select, Slider, SpaceAddon, SpaceCompact, Switch } from 'antdv-next'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-
-import type { OverlayWindowState } from '@/plugins/window'
 
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { useDeviceInputStatus } from '@/composables/useDeviceInputStatus'
 import { useMicrophoneControl } from '@/composables/useMicrophone'
+import { useOverlayWindowState } from '@/composables/useOverlayWindowState'
 import { returnMainWindowToScreen } from '@/composables/useWindowState'
-import { getOverlayWindowState } from '@/plugins/window'
 import { useCatStore } from '@/stores/cat'
 import { useModelStore } from '@/stores/model'
 import { microphoneControls } from '@/utils/microphone'
@@ -52,8 +50,7 @@ const microphoneOptions = computed(() => [
   })),
 ])
 const microphoneEnabled = computed(() => microphoneStatus.value === 'active' || microphoneStatus.value === 'requesting')
-const overlayRuntime = ref<OverlayWindowState>()
-let overlayRuntimeTimer: number | undefined
+const overlayRuntime = useOverlayWindowState()
 
 const mouseLookSmoothing = computed<number>({
   get: () => getActiveMouseLookSmoothing(catStore.model),
@@ -68,54 +65,20 @@ const relativeMouseSensitivity = computed<number>({
 })
 
 const hideOnHoverSupported = computed(() => inputStatus.value?.hoverSupported !== false)
-const overlayBackendOptions = computed(() => [
-  { value: 'desktop', label: t('pages.preference.cat.labels.overlayDesktop') },
-  { value: 'gamebar', label: t('pages.preference.cat.labels.overlayGameBar') },
-])
 const overlayRuntimeStatus = computed(() => {
   if (!catStore.overlay.enabled) return undefined
+  if (!catStore.window.visible) return t('pages.preference.cat.hints.overlayHidden')
+  if (modelStore.currentModel && !modelStore.currentModel.isPreset) return t('pages.preference.cat.hints.overlayUnsupported')
 
   const state = overlayRuntime.value
-  if (!state || state.backend !== catStore.overlay.backend) return undefined
-
-  if (catStore.overlay.backend === 'gamebar') {
-    if (state.gamebarRendering) return t('pages.preference.cat.hints.overlayGameBarActive')
-    if (state.backendActive) return t('pages.preference.cat.hints.overlayDesktopActive')
-    if (state.error) return t('pages.preference.cat.hints.overlayGameBarUnavailable')
-  } else if (state.backendActive) {
-    return t('pages.preference.cat.hints.overlayDesktopActive')
-  }
-
+  if (state?.gamebarRendering && state.modelId === modelStore.currentModel?.mode) return t('pages.preference.cat.hints.overlayGameBarActive')
+  if (state?.error) return t('pages.preference.cat.hints.overlayGameBarUnavailable')
   return t('pages.preference.cat.hints.overlayWaiting')
 })
 
 watch(hideOnHoverSupported, (supported) => {
   if (!supported) catStore.window.hideOnHover = false
 }, { immediate: true })
-
-let refreshingOverlay = false
-async function refreshOverlayRuntime() {
-  if (refreshingOverlay || !catStore.overlay.enabled) return
-  refreshingOverlay = true
-  try {
-    overlayRuntime.value = await getOverlayWindowState()
-  } finally {
-    refreshingOverlay = false
-  }
-}
-
-onMounted(() => {
-  if (!isWindows) return
-  void refreshOverlayRuntime()
-  overlayRuntimeTimer = window.setInterval(() => {
-    void refreshOverlayRuntime()
-  }, 1000)
-})
-
-onUnmounted(() => {
-  if (overlayRuntimeTimer) window.clearInterval(overlayRuntimeTimer)
-  overlayRuntimeTimer = undefined
-})
 
 async function handleReturnToScreen() {
   await returnMainWindowToScreen()
@@ -445,35 +408,29 @@ const typingBehaviorGroupOptions = computed(() => {
 
   <ProList :title="$t('pages.preference.cat.labels.windowSettings')">
     <ProListItem
-      :description="$t('pages.preference.cat.hints.overlayEnabled')"
+      v-if="isWindows"
       :title="$t('pages.preference.cat.labels.overlayEnabled')"
     >
-      <Switch v-model:checked="catStore.overlay.enabled" />
-    </ProListItem>
-
-    <ProListItem
-      v-if="isWindows"
-      :description="$t('pages.preference.cat.hints.overlayBackend')"
-      :title="$t('pages.preference.cat.labels.overlayBackend')"
-      vertical
-    >
-      <Select
-        v-model:value="catStore.overlay.backend"
-        class="w-44"
-        :options="overlayBackendOptions"
+      <template #description>
+        {{ $t('pages.preference.cat.hints.overlayEnabled') }}
+        <div
+          v-if="overlayRuntimeStatus"
+          class="mt-1 color-text-secondary"
+          role="status"
+        >
+          {{ overlayRuntimeStatus }}
+        </div>
+      </template>
+      <Switch
+        v-model:checked="catStore.overlay.enabled"
+        :aria-label="$t('pages.preference.cat.labels.overlayEnabled')"
       />
-      <div
-        v-if="overlayRuntimeStatus"
-        class="mt-2 text-xs opacity-75"
-      >
-        {{ overlayRuntimeStatus }}
-      </div>
     </ProListItem>
 
     <ProListItem
+      v-if="isWindows && catStore.overlay.enabled"
       :description="$t('pages.preference.cat.hints.overlayFPS')"
       :title="$t('pages.preference.cat.labels.overlayFPS')"
-      vertical
     >
       <Select
         v-model:value="catStore.overlay.targetFPS"
@@ -498,28 +455,6 @@ const typingBehaviorGroupOptions = computed(() => {
       :title="$t('pages.preference.cat.labels.alwaysOnTop')"
     >
       <Switch v-model:checked="catStore.window.alwaysOnTop" />
-    </ProListItem>
-
-    <ProListItem
-      v-if="isWindows"
-      :description="$t('pages.preference.cat.hints.gameMode')"
-      :title="$t('pages.preference.cat.labels.gameMode')"
-      vertical
-    >
-      <Flex
-        align="center"
-        class="gap-3"
-      >
-        <Switch v-model:checked="catStore.window.gameMode.enabled" />
-
-        <Select
-          v-model:value="catStore.window.gameMode.processes"
-          class="min-w-70 flex-1"
-          mode="tags"
-          :placeholder="$t('pages.preference.cat.labels.gameProcesses')"
-          :token-separators="[',', ';']"
-        />
-      </Flex>
     </ProListItem>
 
     <ProListItem

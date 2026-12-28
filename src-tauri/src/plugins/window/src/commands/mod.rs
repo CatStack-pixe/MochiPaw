@@ -4,42 +4,17 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, async_runtime::spawn};
 #[cfg(not(target_os = "windows"))]
-use tauri::{Emitter, Runtime, command};
+use tauri::{Runtime, command};
 
 pub static MAIN_WINDOW_LABEL: &str = "main";
 pub static PREFERENCE_WINDOW_LABEL: &str = "preference";
-pub static GAME_MODE_CHANGED_EVENT: &str = "game-mode-changed";
 pub static OVERLAY_STATE_CHANGED_EVENT: &str = "overlay-state-changed";
-pub static GAMEBAR_RENDERER_SUSPENDED_EVENT: &str = "gamebar-renderer-suspended";
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GameModeConfig {
-    pub enabled: bool,
-    #[serde(default)]
-    pub processes: Vec<String>,
-    #[serde(default)]
-    pub always_on_top: bool,
-    #[serde(default)]
-    pub pass_through: bool,
-}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayWindowState {
     pub enabled: bool,
     pub active: bool,
-    pub backend: OverlayBackend,
-    pub backend_active: bool,
-    pub process_name: Option<String>,
-    pub process_id: Option<u32>,
-    pub window_handle: Option<u64>,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub dpi_scale: f64,
-    pub minimized: bool,
     pub target_fps: u16,
     pub model_id: Option<String>,
     pub gamebar_active: bool,
@@ -47,28 +22,17 @@ pub struct OverlayWindowState {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum OverlayBackend {
-    #[default]
-    Desktop,
-    Gamebar,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlaySessionConfig {
     pub enabled: bool,
-    #[serde(default)]
-    pub processes: Vec<String>,
+    pub visible: bool,
     #[serde(default = "default_overlay_target_fps")]
     pub target_fps: u16,
     #[serde(default)]
     pub pass_through: bool,
     #[serde(default)]
     pub model_id: Option<String>,
-    #[serde(default)]
-    pub backend: OverlayBackend,
 }
 
 fn default_overlay_target_fps() -> u16 {
@@ -81,24 +45,6 @@ pub fn normalize_overlay_target_fps(value: u16) -> u16 {
         120 => 120,
         _ => 60,
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-#[command]
-pub async fn set_game_mode<R: Runtime>(
-    app_handle: AppHandle<R>,
-    _enabled: bool,
-    _processes: Vec<String>,
-    _always_on_top: bool,
-    _pass_through: bool,
-) -> Result<bool, String> {
-    for window in app_handle.webview_windows().into_values() {
-        if window.label() == MAIN_WINDOW_LABEL {
-            let _ = window.emit(GAME_MODE_CHANGED_EVENT, false);
-        }
-    }
-
-    Ok(false)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -126,9 +72,11 @@ mod tests {
     #[test]
     fn overlay_ipc_uses_camel_case_in_both_directions() {
         let config: super::OverlaySessionConfig = serde_json::from_value(serde_json::json!({
-            "enabled": true, "targetFps": 120, "backend": "gamebar", "modelId": "keyboard"
+            "enabled": true, "visible": true, "targetFps": 120, "passThrough": true, "modelId": "keyboard"
         }))
         .unwrap();
+        assert!(config.visible && config.pass_through);
+        assert_eq!(config.model_id.as_deref(), Some("keyboard"));
         assert_eq!(config.target_fps, 120);
         let state = super::OverlayWindowState {
             target_fps: config.target_fps,
@@ -161,9 +109,6 @@ pub async fn set_pass_through<R: Runtime>(
         .set_ignore_cursor_events(pass_through)
         .map_err(|error| error.to_string())
 }
-
-#[cfg(not(target_os = "windows"))]
-pub fn apply_current_game_mode<R: Runtime>(_window: &tauri::WebviewWindow<R>) {}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]

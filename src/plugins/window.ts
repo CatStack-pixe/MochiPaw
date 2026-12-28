@@ -8,7 +8,7 @@ import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewW
 import { error } from '@tauri-apps/plugin-log'
 import { platform } from '@tauri-apps/plugin-os'
 
-import type { OverlayBackend, OverlaySessionOptions } from '@/utils/overlay'
+import type { OverlaySessionOptions } from '@/utils/overlay'
 
 import { LISTEN_KEY, WINDOW_LABEL } from '../constants'
 import { logInfo } from '../utils/diagnostics'
@@ -17,27 +17,9 @@ import { overlaySessionArgs } from '../utils/overlay'
 export type WindowLabel = typeof WINDOW_LABEL[keyof typeof WINDOW_LABEL]
 export type WebviewMemoryTarget = 'normal' | 'low'
 
-export interface GameModeOptions extends Record<string, unknown> {
-  enabled: boolean
-  processes: string[]
-  alwaysOnTop: boolean
-  passThrough: boolean
-}
-
 export interface OverlayWindowState {
   enabled: boolean
   active: boolean
-  backend?: OverlayBackend
-  backendActive?: boolean
-  processName?: string
-  processId?: number
-  windowHandle?: number
-  x: number
-  y: number
-  width: number
-  height: number
-  dpiScale: number
-  minimized: boolean
   targetFps?: number
   modelId?: string
   gamebarActive?: boolean
@@ -52,7 +34,6 @@ const COMMAND = {
   SET_PASS_THROUGH: 'plugin:custom-window|set_pass_through',
   SET_TASKBAR_VISIBILITY: 'plugin:custom-window|set_taskbar_visibility',
   SET_WEBVIEW_MEMORY_TARGET: 'plugin:custom-window|set_webview_memory_target',
-  SET_GAME_MODE: 'plugin:custom-window|set_game_mode',
   SET_OVERLAY_SESSION: 'plugin:custom-window|set_overlay_session',
   GET_OVERLAY_WINDOW_STATE: 'plugin:custom-window|get_overlay_window_state',
 }
@@ -110,15 +91,6 @@ export function setPassThrough(passThrough: boolean) {
   passThroughQueue = request.then(() => undefined, () => undefined)
 
   return request.catch(catchWindowError('pass-through'))
-}
-
-export async function setGameMode(options: GameModeOptions): Promise<boolean> {
-  try {
-    return await invoke<boolean>(COMMAND.SET_GAME_MODE, options)
-  } catch (reason) {
-    catchWindowError('game-mode')(reason)
-    return false
-  }
 }
 
 export async function setOverlaySession(options: OverlaySessionOptions): Promise<OverlayWindowState | undefined> {

@@ -5,19 +5,17 @@ full-trust bridge used by the desktop Tauri app.
 
 ## Runtime flow
 
-1. The Tauri app detects the foreground target process/window.
-2. In **Desktop** mode, it positions its transparent, click-through pet window
-   over a matching windowed or borderless game and restores its prior frame
-   when the game is no longer active.
-3. In **Xbox Game Bar** mode, the app sends versioned state over the
+1. Press **Win+G**, open **MochiPaw Overlay** from the Widgets menu and
+   pin it to keep it visible when you close Game Bar. The widget works on
+   its own. To sync the desktop pet, enable Xbox Game Bar in MochiPaw.
+2. The desktop sends the session, model and frame cap over the
    `MochiPaw.GameBarOverlay` named pipe. The packaged bridge restricts that pipe
    to the current Windows user and forwards requests to the widget's
-   `com.catstack.mochipaw.overlay` AppService. Game Bar hosts the transparent
-   Live2D widget, including for pinned fullscreen use.
-4. The widget reads overlay state from package-local settings, pauses rendering
-   when it is not visible or the configured game is not foreground, and applies
-   the selected 60/90/120 FPS cap. The page reports its measured render rate;
-   Game Bar scheduling and the display may keep actual FPS below that cap.
+   `com.catstack.mochipaw.overlay` AppService.
+3. Game Bar controls widget visibility. A visible widget renders the available
+   desktop pet at up to 60, 90 or 120 FPS. Hiding the widget pauses rendering.
+   Switching apps or games does not interrupt a visible pinned widget.
+   Game Bar scheduling and the display may keep actual FPS below the cap.
 
 No game-process injection, DLL loading, graphics hooks, or game-memory access is
 used.
@@ -41,15 +39,19 @@ active preset. A heartbeat is sent every 500 ms while frames are produced and
 expires after two seconds. Closing or hiding the widget, changing models,
 losing WebGL or losing the bridge invalidates that handoff. The desktop then
 restores its normal WebView2 memory target and reloads Live2D. The desktop
-uses one async pipe exchange per poll with a two-second deadline.
+checks the pipe every 250 ms from Rust with a two-second deadline per poll.
+This continues when the hidden desktop WebView throttles JavaScript timers.
+Preferences read the cached state and never open a second pipe connection.
 When WebGL returns, the widget reloads its local page and receives the current
 model, visibility and frame cap from the host. The desktop waits for fresh
 frames before handing rendering back.
 
-On Windows, test a matching windowed game, a pinned widget and each 60/90/120
-FPS setting. Hide and reopen the widget, stop and restart the bridge, alt-tab
-away and back, switch to a custom model, then disable overlay mode. Check that
-the desktop returns to the original frame and the pet never stays missing.
+On Windows, test with no game running. Open the widget and close Game Bar
+without pinning it. Verify that the pet returns to the desktop. Repeat with
+a pinned widget and switch apps. The pet should stay in the widget. Test each
+FPS cap, hide and reopen the widget, stop and restart the bridge, switch to a
+custom model and disable the integration. Verify desktop rendering resumes
+with the original window placement and always-on-top preference.
 Use the RAM/GPU validation guide for before-and-after measurements. A successful
 bridge response alone does not prove the model is rendering.
 
@@ -59,17 +61,17 @@ The widget also works without the desktop app. When MochiPaw desktop has not
 enabled the Game Bar overlay, the widget renders a bundled pet (`standard`
 unless the desktop app last selected another mode) with its motion and
 expression controls whenever Game Bar shows it, and the status
-reads `Preview · start MochiPaw desktop to follow games`. Once the desktop app
-enables the overlay, the widget switches to following the selected game: it
-renders only while that game is in the foreground and uses the configured model
-and FPS cap. Rendering always pauses while Game Bar hides the widget.
+reads `Standalone preview`. Launching from the Start menu also opens a
+preview. Preview frames never trigger a desktop handoff. During a connected
+session, hiding the desktop pet or selecting an imported model pauses the
+widget. Rendering always pauses while Game Bar hides the widget.
 
 If the desktop or bridge exits without disabling the overlay, the widget
 returns to preview after five seconds without a desktop state update. When
 the widget process restarts, preview is available immediately. Reconnection
 keeps the chosen model and FPS and waits for fresh frames before handoff.
 
-FPS and backend selection are configured in MochiPaw preferences. The widget's
+Configure the Game Bar integration and FPS cap in MochiPaw preferences. The widget's
 input behavior is controlled by Game Bar's own pin/click-through UI; the
 desktop pet's pass-through setting does not override Game Bar's input mode.
 

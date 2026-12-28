@@ -13,8 +13,8 @@ with it. Both are made by CatStack.
 - The widget does not send data over the network. Its Live2D page loads only
   files packaged with the widget.
 - It stores its overlay settings on your device in the app's local settings:
-  whether the overlay is on, the frame-rate cap, the selected built-in model,
-  and the position and state of the game window chosen in the desktop app.
+  session status, frame-rate cap, selected built-in model and desktop
+  click-through preference.
   Uninstalling the widget removes them.
 - The widget's helper process (`MochiPaw.GameBarBridge.exe`) only accepts local
   connections from your own Windows user account, so the desktop app can send
@@ -61,9 +61,8 @@ Questions about this policy:
 
 - 小组件不需要账号，不收集、出售或分享任何个人信息。
 - 小组件不通过网络发送数据；其 Live2D 页面只加载随小组件一同打包的文件。
-- 小组件在你的设备上、应用自身的本地设置中保存覆盖设置：覆盖是否开启、
-  帧率上限、所选内置模型，以及桌面版所选游戏窗口的位置和状态。卸载小组件后
-  这些数据会被删除。
+- 小组件在设备本地保存会话状态、帧率上限、所选内置模型和桌面版的点击穿透偏好。
+  卸载小组件后，这些数据会被删除。
 - 小组件的辅助进程（`MochiPaw.GameBarBridge.exe`）只接受来自你当前 Windows
   用户账户的本地连接，用于接收桌面版发送的上述设置；它不访问网络。
 

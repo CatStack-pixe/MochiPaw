@@ -25,13 +25,12 @@ import { useDevice } from '@/composables/useDevice'
 import { useGamepad } from '@/composables/useGamepad'
 import { useMicrophone } from '@/composables/useMicrophone'
 import { useModel } from '@/composables/useModel'
+import { useOverlayWindowState } from '@/composables/useOverlayWindowState'
 import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import {
-  getOverlayWindowState,
   hideWindow,
   setAlwaysOnTop,
-  setGameMode,
   setOverlaySession,
   setPassThrough,
   setTaskbarVisibility,
@@ -55,7 +54,6 @@ import { widgetModelId } from '@/utils/overlay'
 import { join } from '@/utils/path'
 import { isWindows } from '@/utils/platform'
 import { calculatePomodoroWindowLayout, formatPomodoroRemaining } from '@/utils/pomodoroDisplay'
-import { resolveEffectiveMaxFPS, resolveOverlayRenderFPS } from '@/utils/renderFPS'
 import { ensureRuntimeLease, reportRuntimeEventQuietly } from '@/utils/runtimeTelemetry'
 import { clearObject } from '@/utils/shared'
 import { applySubModelInputFrame, SubModelInputCoordinator } from '@/utils/subModelRuntime'
@@ -177,7 +175,6 @@ const { getBaseMenu, getExitMenu } = useAppMenu({
 })
 const backgroundImagePath = ref<string>()
 const live2dCanvas = ref<HTMLCanvasElement | null>(null)
-const gameModeActive = ref(false)
 const {
   stickActive,
   handleInputEvent: handleGamepadInputEvent,
@@ -212,8 +209,6 @@ let modelSwitchRequestInProgress = false
 const gamebarRendererSuspended = ref(false)
 let pendingGamebarRendererSuspension: boolean | undefined
 let pomodoroDisplayTimer: ReturnType<typeof setInterval> | undefined
-let overlayStateTimer: ReturnType<typeof setInterval> | undefined
-let overlayStateRequestInFlight = false
 const modelLoadTrigger = ref(0)
 const pomodoroNow = ref(Date.now())
 
@@ -236,7 +231,8 @@ function applyGamebarRendererHandoff(suspended: boolean) {
   logInfo('[gamebar] restoring the desktop Live2D renderer after widget handoff')
 }
 
-function queueGamebarRendererHandoff(suspended: boolean) {
+function queueGamebarRendererHandoff(requested: boolean) {
+  const suspended = requested && catStore.overlay.enabled && catStore.window.visible && Boolean(widgetModelId(activeModel.value))
   if (explicitModelSwitchInProgress) {
     pendingGamebarRendererSuspension = suspended
     return
@@ -379,6 +375,9 @@ useTauriListen<ModelSwitchRequest>(LISTEN_KEY.MODEL_SWITCH_REQUESTED, async ({ p
     if (!canvas) throw new Error('The main model canvas is not ready.')
 
     explicitModelSwitchInProgress = true
+    // Imported models must pass desktop initialization before the transaction can commit.
+    // The normal handoff listener defers changes until after this transaction.
+    if (!widgetModelId(targetModel)) applyGamebarRendererHandoff(false)
     modelStore.currentModel = targetModel
     await nextTick()
 
@@ -836,43 +835,17 @@ if (!isSubModel) {
 if (isWindows && !isSubModel) {
   watch([
     () => catStore.overlay.enabled,
-    () => catStore.overlay.backend,
     () => catStore.overlay.targetFPS,
-    () => catStore.window.gameMode.processes,
     () => catStore.window.passThrough,
     () => catStore.window.visible,
     () => widgetModelId(activeModel.value),
-  ], ([enabled, backend, targetFPS, processes, passThrough, visible, modelId]) => {
-    void setOverlaySession({
-      enabled: Boolean(enabled && visible),
-      backend,
-      targetFPS,
-      processes,
-      passThrough,
-      modelId,
-    })
-  }, { deep: true, immediate: true })
+  ], ([enabled, targetFPS, passThrough, visible, modelId]) => {
+    if (!enabled || !visible || !modelId) queueGamebarRendererHandoff(false)
+    void setOverlaySession({ enabled, visible, targetFPS, passThrough, modelId })
+  }, { immediate: true })
 
-  const pollOverlayState = async () => {
-    if (overlayStateRequestInFlight || (!catStore.overlay.enabled && !gamebarRendererSuspended.value)) return
-    overlayStateRequestInFlight = true
-    try {
-      const state = await getOverlayWindowState()
-      if (state) queueGamebarRendererHandoff(state.backend === 'gamebar' && state.gamebarRendering === true)
-    } finally {
-      overlayStateRequestInFlight = false
-    }
-  }
-
-  onMounted(() => {
-    overlayStateTimer = window.setInterval(() => {
-      void pollOverlayState()
-    }, 250)
-  })
-
-  onUnmounted(() => {
-    if (overlayStateTimer) window.clearInterval(overlayStateTimer)
-    overlayStateTimer = undefined
+  watch(useOverlayWindowState(), (state) => {
+    queueGamebarRendererHandoff(state?.gamebarRendering === true && state.modelId === widgetModelId(activeModel.value))
   })
 }
 
@@ -885,28 +858,6 @@ watch(() => windowSettings.value.passThrough, (value) => {
 }, { immediate: true })
 
 watch(() => windowSettings.value.alwaysOnTop, setAlwaysOnTop, { immediate: true })
-
-if (!isSubModel) {
-  watch([
-    () => catStore.window.gameMode.enabled,
-    () => catStore.window.gameMode.processes,
-    () => catStore.window.alwaysOnTop,
-  ], ([enabled, processes, alwaysOnTop]) => {
-    const passThrough = catStore.window.passThrough
-
-    void setGameMode({ enabled, processes, alwaysOnTop, passThrough }).then((active) => {
-      logInfo('[game-mode] configuration applied', {
-        windowLabel: appWindow.label,
-        enabled,
-        processes,
-        alwaysOnTop,
-        passThrough,
-        active,
-      })
-      gameModeActive.value = active
-    })
-  }, { deep: true, immediate: true })
-}
 
 if (!isSubModel) {
   watch(() => generalStore.app.taskbarVisible, setTaskbarVisibility, { immediate: true })
@@ -922,44 +873,9 @@ watch([documentVisibility, renderingRequested, () => isSubModel ? subModel.value
   live2d.setRenderingEnabled(visibility === 'visible' && requested && visible)
 }, { immediate: true })
 
-watch([
-  () => appearanceSettings.value.maxFPS,
-  gameModeActive,
-  () => catStore.overlay.enabled,
-  () => catStore.overlay.targetFPS,
-], ([fps, active, overlayEnabled, overlayTargetFPS]) => {
-  const effectiveFPS = resolveOverlayRenderFPS(
-    resolveEffectiveMaxFPS(fps, active),
-    active,
-    overlayEnabled,
-    overlayTargetFPS,
-  )
-  logInfo('[render] max FPS updated', {
-    windowLabel: appWindow.label,
-    configuredFPS: fps,
-    gameModeActive: active,
-    overlayEnabled,
-    overlayTargetFPS,
-    effectiveFPS,
-  })
-  live2d.setMaxFPS(effectiveFPS)
+watch(() => appearanceSettings.value.maxFPS, (fps) => {
+  live2d.setMaxFPS(fps)
 }, { immediate: true })
-
-useTauriListen<boolean>(LISTEN_KEY.GAME_MODE_CHANGED, ({ payload }) => {
-  if (isSubModel) return
-
-  logInfo('[game-mode] active state changed', {
-    windowLabel: appWindow.label,
-    active: payload,
-  })
-  gameModeActive.value = payload
-})
-
-useTauriListen<boolean>(LISTEN_KEY.GAMEBAR_RENDERER_SUSPENDED, ({ payload }) => {
-  if (isSubModel || !isWindows) return
-
-  queueGamebarRendererHandoff(payload)
-})
 
 useTauriListen<{
   id: string

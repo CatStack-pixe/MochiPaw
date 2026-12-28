@@ -6,7 +6,6 @@ const COMMANDS: &[&str] = &[
     "hide_window",
     "set_always_on_top",
     "set_pass_through",
-    "set_game_mode",
     "set_overlay_session",
     "get_overlay_window_state",
     "set_taskbar_visibility",

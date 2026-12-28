@@ -16,7 +16,6 @@ import {
 } from '@/utils/mouseLookSmoothing'
 import { normalizeMouseMirrorY } from '@/utils/mouseMirrorSettings'
 import { MOUSE_SENSITIVITY_DEFAULT, normalizeMouseSensitivity } from '@/utils/mouseSensitivity'
-import { normalizeOverlayBackend } from '@/utils/overlay'
 import { persistStateWhenWritable } from '@/utils/persistence'
 import { normalizeRelativeMouseSensitivity, RELATIVE_MOUSE_SENSITIVITY_DEFAULT } from '@/utils/relativeMouse'
 import { normalizeRenderQuality } from '@/utils/renderQuality'
@@ -25,7 +24,6 @@ export interface CatStore {
   microphone: MicrophoneSettings
   overlay: {
     enabled: boolean
-    backend: 'desktop' | 'gamebar'
     targetFPS: 60 | 90 | 120
   }
   model: {
@@ -52,10 +50,6 @@ export interface CatStore {
     visible: boolean
     passThrough: boolean
     alwaysOnTop: boolean
-    gameMode: {
-      enabled: boolean
-      processes: string[]
-    }
     scale: number
     opacity: number
     radius: number
@@ -121,7 +115,6 @@ export const useCatStore = defineStore('cat', () => {
 
   const overlay = reactive<CatStore['overlay']>({
     enabled: false,
-    backend: 'desktop',
     targetFPS: 60,
   })
 
@@ -129,10 +122,6 @@ export const useCatStore = defineStore('cat', () => {
     visible: true,
     passThrough: false,
     alwaysOnTop: false,
-    gameMode: {
-      enabled: false,
-      processes: ['VALORANT-Win64-Shipping.exe', 'VALORANT.exe'],
-    },
     scale: 100,
     opacity: 100,
     radius: 0,
@@ -143,8 +132,11 @@ export const useCatStore = defineStore('cat', () => {
   const init = () => {
     Object.assign(microphone, normalizeMicrophoneSettings(microphone))
     model.renderQuality = normalizeRenderQuality(model.renderQuality)
-    overlay.enabled = Boolean(overlay.enabled)
-    overlay.backend = normalizeOverlayBackend(overlay.backend)
+    // Do not opt an old desktop-only session into Game Bar on upgrade.
+    const previousBackend = Reflect.get(overlay, 'backend')
+    overlay.enabled = Boolean(overlay.enabled) && (previousBackend === undefined || previousBackend === 'gamebar')
+    Reflect.deleteProperty(overlay, 'backend')
+    Reflect.deleteProperty(window, 'gameMode')
     overlay.targetFPS = normalizeOverlayTargetFPS(overlay.targetFPS)
     model.mouseMirrorY = normalizeMouseMirrorY(model.mouseMirrorY)
 
@@ -156,13 +148,6 @@ export const useCatStore = defineStore('cat', () => {
     model.legacyMouseLookSmoothing = normalizeMouseLookSmoothing(model.legacyMouseLookSmoothing)
     model.mouseSensitivity = normalizeMouseSensitivity(model.mouseSensitivity)
     model.relativeMouseSensitivity = normalizeRelativeMouseSensitivity(model.relativeMouseSensitivity)
-
-    if (!window.gameMode || !Array.isArray(window.gameMode.processes)) {
-      window.gameMode = {
-        enabled: false,
-        processes: ['VALORANT-Win64-Shipping.exe', 'VALORANT.exe'],
-      }
-    }
 
     if (migrated.value) return
 

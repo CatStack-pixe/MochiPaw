@@ -11,11 +11,12 @@ namespace MochiPaw.GameBarWidget
         public const int CurrentVersion = 1;
         private const string Prefix = "overlay.";
         // The app service and the page share a process. Persist preferences,
-        // but never treat a previous process's activity flags as a live game.
+        // but never treat a previous process's activity flags as a live desktop session.
         public static readonly OverlayProtocol Shared = new OverlayProtocol();
         private readonly object gate = new object();
         private readonly Func<long> timestamp;
         private long desktopExpiresAt;
+        private bool legacySettingsCleared;
 
         internal OverlayProtocol(Func<long> timestamp = null)
         {
@@ -26,6 +27,19 @@ namespace MochiPaw.GameBarWidget
         // Allow one missed refresh. Read-only polls must never extend the lease.
         private void CheckDesktopSession(IDictionary<string, object> settings, bool renew)
         {
+            if (!legacySettingsCleared)
+            {
+                // Older v1 builds stored the foreground window in package settings.
+                foreach (var field in new[]
+                {
+                    "process_name", "process_id", "window_handle", "x", "y",
+                    "width", "height", "dpi_scale", "minimized",
+                })
+                {
+                    settings.Remove(Key(field));
+                }
+                legacySettingsCleared = true;
+            }
             var now = timestamp();
             if (desktopExpiresAt == 0 || now >= desktopExpiresAt)
             {
@@ -151,14 +165,6 @@ namespace MochiPaw.GameBarWidget
                         if (hasStateFps) settings[Key("target_fps")] = (int)stateFpsValue;
                         if (hasPassThrough) settings[Key("pass_through")] = (bool)passThroughValue;
                         if (hasModelId) settings[Key("model_id")] = (string)modelValue;
-                        foreach (var field in new[]
-                        {
-                            "process_name", "process_id", "window_handle", "x", "y",
-                            "width", "height", "dpi_scale", "minimized",
-                        })
-                        {
-                            CopyIfPresent(request, settings, field);
-                        }
                         var nextStateEnabled = hasStateEnabled ? (bool)stateEnabledValue : previousStateEnabled;
                         var nextStateModelId = hasModelId ? (string)modelValue : previousStateModelId;
                         if (!nextStateEnabled || !active || previousStateActive != active ||
@@ -200,15 +206,16 @@ namespace MochiPaw.GameBarWidget
                 ["visible"] = ReadBool(settings, "visible", false),
                 ["target_fps"] = ReadInt(settings, "target_fps", 60),
                 ["click_through"] = ReadBool(settings, "pass_through", true),
-                ["process_name"] = ReadString(settings, "process_name") ?? String.Empty,
-                ["process_id"] = ReadInt(settings, "process_id", 0),
-                ["window_handle"] = ReadInt64(settings, "window_handle", 0),
-                ["x"] = ReadInt(settings, "x", 0),
-                ["y"] = ReadInt(settings, "y", 0),
-                ["width"] = ReadInt(settings, "width", 0),
-                ["height"] = ReadInt(settings, "height", 0),
-                ["dpi_scale"] = ReadDouble(settings, "dpi_scale", 1.0),
-                ["minimized"] = ReadBool(settings, "minimized", false),
+                // Preserve the v1 reply shape without tracking a game or window.
+                ["process_name"] = String.Empty,
+                ["process_id"] = 0,
+                ["window_handle"] = 0L,
+                ["x"] = 0,
+                ["y"] = 0,
+                ["width"] = 0,
+                ["height"] = 0,
+                ["dpi_scale"] = 1.0,
+                ["minimized"] = false,
                 ["model_id"] = ReadString(settings, "model_id") ?? String.Empty,
                 ["rendering"] = OverlayRenderLease.IsRendering(
                     ReadBool(settings, "enabled", false),
@@ -217,33 +224,11 @@ namespace MochiPaw.GameBarWidget
             };
         }
 
-        private static void CopyIfPresent(ValueSet request, IDictionary<string, object> settings, string field)
-        {
-            if (request.TryGetValue(field, out var value) && value != null)
-            {
-                settings[Key(field)] = value;
-            }
-        }
-
         private static string Key(string field) => Prefix + field;
 
         private static int ReadInt(IDictionary<string, object> settings, string field, int fallback)
         {
             return settings.TryGetValue(Key(field), out var value) && value is int number ? number : fallback;
-        }
-
-        private static long ReadInt64(IDictionary<string, object> settings, string field, long fallback)
-        {
-            if (!settings.TryGetValue(Key(field), out var value)) return fallback;
-            if (value is long longNumber) return longNumber;
-            return value is int intNumber ? intNumber : fallback;
-        }
-
-        private static double ReadDouble(IDictionary<string, object> settings, string field, double fallback)
-        {
-            if (!settings.TryGetValue(Key(field), out var value)) return fallback;
-            if (value is double doubleNumber) return doubleNumber;
-            return value is int intNumber ? intNumber : fallback;
         }
 
         private static bool ReadBool(IDictionary<string, object> settings, string field, bool fallback)
@@ -328,9 +313,9 @@ namespace MochiPaw.GameBarWidget
             }
         }
 
-        public static bool IsRendering(bool overlayEnabled, bool targetActive, string selectedModelId)
+        public static bool IsRendering(bool overlayEnabled, bool sessionActive, string selectedModelId)
         {
-            if (!overlayEnabled || !targetActive) return false;
+            if (!overlayEnabled || !sessionActive) return false;
 
             lock (Gate)
             {

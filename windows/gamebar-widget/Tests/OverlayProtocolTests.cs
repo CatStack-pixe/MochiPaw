@@ -370,8 +370,14 @@ namespace MochiPaw.GameBarWidget.Tests
         }
 
         [Fact]
-        public void SetState_CopiesWindowGeometryIntoSnapshot()
+        public void SetState_IgnoresLegacyTargetAndRemovesStoredWindowData()
         {
+            var settings = new Dictionary<string, object>
+            {
+                [Prefix + "process_name"] = "old.exe",
+                [Prefix + "window_handle"] = 123L,
+                [Prefix + "width"] = 100,
+            };
             var response = protocol.Handle(Request("set-overlay-state",
                 ("active", true),
                 ("process_name", "game.exe"),
@@ -379,28 +385,21 @@ namespace MochiPaw.GameBarWidget.Tests
                 ("window_handle", 0x1234L),
                 ("x", -10), ("y", 20), ("width", 1920), ("height", 1080),
                 ("dpi_scale", 1.5),
-                ("minimized", true)), new Dictionary<string, object>());
+                ("minimized", true)), settings);
 
             AssertAccepted(response, "set-overlay-state");
-            Assert.Equal("game.exe", response["process_name"]);
-            Assert.Equal(4242, response["process_id"]);
-            Assert.Equal(0x1234L, response["window_handle"]);
-            Assert.Equal(-10, response["x"]);
-            Assert.Equal(20, response["y"]);
-            Assert.Equal(1920, response["width"]);
-            Assert.Equal(1080, response["height"]);
-            Assert.Equal(1.5, response["dpi_scale"]);
-            Assert.Equal(true, response["minimized"]);
-        }
-
-        [Fact]
-        public void SetState_IntWindowHandleAndDpi_AreWidened()
-        {
-            var response = protocol.Handle(Request("set-overlay-state",
-                ("active", true), ("window_handle", 99), ("dpi_scale", 2)), new Dictionary<string, object>());
-
-            Assert.Equal(99L, response["window_handle"]);
-            Assert.Equal(2.0, response["dpi_scale"]);
+            Assert.Equal(true, response["active"]);
+            Assert.Equal(string.Empty, response["process_name"]);
+            Assert.Equal(0, response["process_id"]);
+            Assert.Equal(0L, response["window_handle"]);
+            Assert.Equal(0, response["x"]);
+            Assert.Equal(0, response["y"]);
+            Assert.Equal(0, response["width"]);
+            Assert.Equal(0, response["height"]);
+            Assert.Equal(1.0, response["dpi_scale"]);
+            Assert.Equal(false, response["minimized"]);
+            Assert.Single(settings);
+            Assert.Equal(true, settings[Prefix + "active"]);
         }
 
         [Theory]
@@ -524,6 +523,35 @@ namespace MochiPaw.GameBarWidget.Tests
             OverlayRenderLease.RecordHeartbeat("standard", 20);
             System.Threading.Thread.Sleep(2100);
             Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
+            OverlayRenderLease.Invalidate();
+        }
+
+        [Fact]
+        public void Handoff_RequiresFreshVisibleFramesAfterReopeningTheWidget()
+        {
+            var settings = new Dictionary<string, object>();
+            var state = protocol.Handle(Request("set-overlay-state",
+                ("enabled", true), ("active", true), ("model_id", "gamepad")), settings);
+            AssertAccepted(state, "set-overlay-state");
+
+            bool Rendering() => (bool)protocol.Handle(Request("get-overlay-state"), settings)["rendering"];
+            void SetVisible(bool visible)
+            {
+                var mode = OverlayPresentation.Resolve((bool)state["enabled"], (bool)state["active"], visible);
+                OverlayRenderLease.SetEligibility(OverlayPresentation.CanReportFrames(mode, true, true), "gamepad");
+            }
+
+            SetVisible(true);
+            Assert.False(Rendering());
+            OverlayRenderLease.RecordHeartbeat("gamepad", 24);
+            Assert.True(Rendering());
+            SetVisible(false);
+            OverlayRenderLease.RecordHeartbeat("gamepad", 24);
+            Assert.False(Rendering());
+            SetVisible(true);
+            Assert.False(Rendering());
+            OverlayRenderLease.RecordHeartbeat("gamepad", 24);
+            Assert.True(Rendering());
             OverlayRenderLease.Invalidate();
         }
 

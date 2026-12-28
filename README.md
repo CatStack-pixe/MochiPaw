@@ -32,7 +32,7 @@ and commercial licensing information.
 - Import, organize, rename, and manage multiple Live2D models and desktop pets.
 - Built-in Pomodoro timer and daily typing statistics.
 - Tray controls, preferences, global shortcuts, autostart, and update management.
-- Windows compatibility features, including game mode, Raw Input support, administrator status, and process diagnostics.
+- Windows compatibility features, including an optional [Xbox Game Bar widget](windows/gamebar-widget/README.md), Raw Input support, administrator status, and process diagnostics.
 - Cross-platform support for Windows, macOS, and Linux.
 
 For global keyboard and mouse input on Linux Wayland, see the [input service and evdev setup guide](docs/linux-wayland-input.md). AppImage can use an installed input service or direct evdev with the current user's device read permissions.

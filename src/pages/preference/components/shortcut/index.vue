@@ -48,12 +48,5 @@ const shortcutStore = useShortcutStore()
     >
       <Shortcut v-model="shortcutStore.alwaysOnTop" />
     </ProListItem>
-
-    <ProListItem
-      :description="$t('pages.preference.shortcut.hints.gameMode')"
-      :title="$t('pages.preference.shortcut.labels.gameMode')"
-    >
-      <Shortcut v-model="shortcutStore.gameMode" />
-    </ProListItem>
   </ProList>
 </template>

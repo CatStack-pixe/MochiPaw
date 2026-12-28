@@ -11,28 +11,33 @@ namespace MochiPaw.GameBarWidget
         /// </summary>
         Preview,
 
-        /// <summary>The desktop app enabled the overlay and its game is in the foreground.</summary>
-        FollowingGame,
+        /// <summary>The desktop pet is available for Game Bar to render.</summary>
+        DesktopOverlay,
 
-        /// <summary>The desktop app enabled the overlay but its game is not in the foreground.</summary>
-        WaitingForGame,
+        /// <summary>The desktop pet is hidden or unavailable in Game Bar.</summary>
+        Paused,
     }
 
     internal static class OverlayPresentation
     {
-        public static OverlayPresentationMode Resolve(bool overlayEnabled, bool targetActive, bool widgetVisible)
+        public static OverlayPresentationMode Resolve(bool overlayEnabled, bool sessionActive, bool widgetVisible)
         {
             if (!widgetVisible) return OverlayPresentationMode.Hidden;
             if (!overlayEnabled) return OverlayPresentationMode.Preview;
-            return targetActive
-                ? OverlayPresentationMode.FollowingGame
-                : OverlayPresentationMode.WaitingForGame;
+            return sessionActive
+                ? OverlayPresentationMode.DesktopOverlay
+                : OverlayPresentationMode.Paused;
+        }
+
+        public static bool CanReportFrames(OverlayPresentationMode mode, bool live2DReady, bool modelLoaded)
+        {
+            return mode == OverlayPresentationMode.DesktopOverlay && live2DReady && modelLoaded;
         }
 
         public static bool ShouldRender(OverlayPresentationMode mode)
         {
             return mode == OverlayPresentationMode.Preview ||
-                mode == OverlayPresentationMode.FollowingGame;
+                mode == OverlayPresentationMode.DesktopOverlay;
         }
     }
 }

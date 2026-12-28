@@ -114,8 +114,6 @@
           "windowSettings": "Window Settings",
           "passThrough": "Cat Lock",
           "alwaysOnTop": "Always on Top",
-          "gameMode": "Game Mode",
-          "gameProcesses": "Target process names",
           "returnToScreen": "Return to Screen",
           "windowSize": "Window Size",
           "windowRadius": "Window Radius",
@@ -131,11 +129,8 @@
           "qualityEconomy": "Economy",
           "qualityBalanced": "Balanced",
           "qualityNative": "Native",
-          "overlayEnabled": "In-game overlay",
-          "overlayFPS": "Overlay frame-rate cap",
-          "overlayBackend": "Overlay backend",
-          "overlayDesktop": "Desktop window",
-          "overlayGameBar": "Xbox Game Bar"
+          "overlayEnabled": "Xbox Game Bar",
+          "overlayFPS": "Game Bar frame-rate cap"
         },
         "hints": {
           "windowRelativeMouseLook": "When enabled, mouse look uses the pet window bounds; when disabled, it uses the monitor bounds.",
@@ -151,20 +146,19 @@
           "typingExpression": "When enabled, typing randomly triggers a motion or expression from the selected group after a random delay within this range.",
           "passThrough": "When enabled, cat window interaction is locked and mouse input passes to apps underneath.",
           "alwaysOnTop": "When enabled, the window stays above all other windows.",
-          "gameMode": "On Windows, keeps the pet from activating or repeatedly forcing itself above configured game processes. True exclusive fullscreen may hide the pet.",
           "returnToScreen": "Moves the pet window to the visible area of the screen containing the pointer.",
           "windowSize": "Use the slider for quick resizing, or enter a percentage for precise control.",
           "autoReleaseDelay": "On Windows, some system keys cannot capture release events and will auto-release after timeout.",
           "hideOnHover": "When enabled, the window hides automatically on mouse hover. You can set a delay; 0 means hide immediately.",
           "maxFPS": "Limit the maximum frame rate for model rendering. Lowering the frame rate can reduce CPU/GPU usage.",
           "renderQuality": "Applies to all desktop pets. Economy caps pixel density at 1×, Balanced at 2×, and Native follows the monitor. Lower density reduces GPU buffers and may soften the image; model textures stay unchanged.",
-          "overlayEnabled": "When enabled, the pet appears over a matching game window. Turning it off restores normal desktop behavior.",
-          "overlayFPS": "Sets the Live2D overlay rendering cap. Actual FPS also depends on display refresh, the game, and Game Bar scheduling.",
-          "overlayBackend": "Desktop mode supports windowed and borderless games. Xbox Game Bar mode requires its companion widget and is hosted by Game Bar for exclusive fullscreen.",
-          "overlayWaiting": "Waiting for a matching game window to be in the foreground.",
-          "overlayDesktopActive": "Desktop overlay is attached to the matching game window.",
-          "overlayGameBarActive": "The Game Bar widget is connected and showing the overlay.",
-          "overlayGameBarUnavailable": "The Game Bar widget is not connected. Build and install the companion widget, then pin it with Win+G."
+          "overlayEnabled": "Press Win+G to open and pin the MochiPaw widget. When the widget stops rendering, the pet returns to the desktop.",
+          "overlayFPS": "Actual FPS depends on your display, the game and Game Bar scheduling.",
+          "overlayWaiting": "Waiting for the widget to start rendering.",
+          "overlayGameBarActive": "The widget is showing your pet.",
+          "overlayGameBarUnavailable": "Widget unavailable. Check that the MochiPaw widget is installed, then open it with Win+G.",
+          "overlayHidden": "Show the pet to resume the overlay.",
+          "overlayUnsupported": "Game Bar currently supports built-in models only."
         }
       },
       "general": {
@@ -385,7 +379,6 @@
           "mirrorMode": "Mirror Mode",
           "passThrough": "Cat Lock",
           "alwaysOnTop": "Always on Top",
-          "gameMode": "Toggle Game Mode",
           "pomodoroToggle": "Start / Pause / Resume Pomodoro",
           "pomodoroReset": "Reset Pomodoro",
           "pomodoroSkip": "Skip Current Stage"
@@ -396,7 +389,6 @@
           "mirrorMode": "Toggle the cat's mirror mode.",
           "passThrough": "Toggle whether cat window interaction is locked.",
           "alwaysOnTop": "Toggle whether the cat window stays on top.",
-          "gameMode": "Toggle Windows game compatibility mode.",
           "pomodoroToggle": "Start, pause, or resume the Pomodoro based on its current state.",
           "pomodoroReset": "Reset the Pomodoro to the beginning of its current stage.",
           "pomodoroSkip": "Complete and skip the current Pomodoro stage."
@@ -410,7 +402,6 @@
           "appInfo": "App Info",
           "authorInfo": "Authors",
           "contributors": "GitHub Contributors",
-          "repository": "Project Repository",
           "license": "License",
           "openSource": "Open Source",
           "debugMonitor": "Debug Monitor",
@@ -422,6 +413,7 @@
           "appInfo": "Copy app information and provide it to bug issue.",
           "authorInfo": "Project authors, contributors, community group, and original project source.",
           "contributors": "This contributor list is generated from the MochiPaw GitHub repository at release time and is available offline.",
+          "openLinkFailed": "Could not open the link. Visit {url} in your browser.",
           "contributorsLoading": "Loading bundled contributor information...",
           "contributorsUnavailable": "Bundled contributor information is unavailable. Please reinstall the app or try again.",
           "license": "BongoCat-derived code and assets are licensed under MIT. Only exclusively CatStack-authored files are licensed under PolyForm Noncommercial 1.0.0. See LICENSE and NOTICE in the repository for scope, attribution, and third-party terms.",
@@ -433,7 +425,7 @@
         "buttons": {
           "checkUpdate": "Check for Updates",
           "copy": "Copy",
-          "openRepository": "Open Repository",
+          "afdian": "Afdian",
           "viewLicense": "View License",
           "retry": "Retry",
           "feedbackIssues": "Feedback Issues",

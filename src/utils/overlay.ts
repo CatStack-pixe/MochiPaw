@@ -3,39 +3,20 @@
 
 import type { OverlayTargetFPS } from '@/stores/cat'
 
-export type OverlayBackend = 'desktop' | 'gamebar'
-
-export function normalizeOverlayBackend(value: unknown): OverlayBackend {
-  return value === 'gamebar' ? 'gamebar' : 'desktop'
-}
-
-export interface OverlaySessionOptions extends Record<string, unknown> {
+export interface OverlaySessionOptions {
   enabled: boolean
-  processes?: string[]
-  backend?: OverlayBackend
+  visible: boolean
   modelId?: string
-  targetFPS?: 60 | 90 | 120
-  passThrough?: boolean
+  targetFPS: OverlayTargetFPS
+  passThrough: boolean
 }
 
-export function overlaySessionArgs({ targetFPS, ...options }: OverlaySessionOptions) {
-  return { config: { ...options, targetFps: targetFPS } }
+export function overlaySessionArgs({ enabled, visible, modelId, targetFPS, passThrough }: OverlaySessionOptions) {
+  return { config: { enabled, visible, modelId, targetFps: targetFPS, passThrough } }
 }
 
 export function widgetModelId(model?: { isPreset: boolean, mode: string }) {
   return model?.isPreset ? model.mode : undefined
-}
-
-export interface OverlayRenderState {
-  sessionId: string
-  backend: OverlayBackend
-  targetFPS: OverlayTargetFPS
-  visible: boolean
-  clickThrough: boolean
-  opacity: number
-  modelId?: string
-  modelScale: number
-  stateSequence: number
 }
 
 export function clampOverlayRefreshRate(refreshRate: number | undefined) {

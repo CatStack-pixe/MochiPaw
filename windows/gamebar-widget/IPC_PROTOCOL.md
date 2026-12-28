@@ -11,21 +11,26 @@ unsupported versions, and invalid FPS values are rejected.
 
 ## Messages
 
-- `set-overlay-session`: sets `enabled`, `target_fps` (`60`, `90`, or `120`),
-  `pass_through`, and `model_id`.
-- `set-overlay-state`: publishes `active`, target process/window, target
-  bounds, minimized state, FPS, and model mode.
-- `get-overlay-state`: returns the widget's current package-local state.
+- `set-overlay-session` sets `enabled`, `target_fps` (`60`, `90`, or `120`)
+  and optionally `pass_through` and `model_id`.
+- `set-overlay-state` requires `active` and can include `enabled`, `target_fps`,
+  `pass_through` and `model_id`. Set both `enabled` and `active` when a built-in
+  desktop pet is available for handoff. An enabled session with `active` false
+  pauses the widget. Disabling the session restores standalone preview.
+- `get-overlay-state` returns the current package-local state.
 
-Successful replies include the accepted state snapshot. The desktop app
-coalesces unchanged window state and refreshes it periodically so normal
-foreground-window changes reach the widget without sending a message every
-render frame. The desktop refreshes the full state at least every two seconds
+Successful replies include the accepted state snapshot. The v1 process and
+window fields are ignored on input and returned with neutral defaults.
+Only `rendering: true` confirms that a visible Game Bar widget has produced
+frames for the requested model within the last two seconds. Preview frames
+never count. Pinning can keep the widget visible when Game Bar closes.
+
+The desktop refreshes the full state at least every two seconds
 while connected. Only valid session and state writes extend the five-second
 desktop timeout. Reads and FPS changes do not count as a connected desktop.
 
 The widget starts in preview after a process restart or timeout. It keeps
-the model and FPS preference, clears stale game activity and drops the
+the model and FPS preference, clears stale session flags and drops the
 previous rendering acknowledgement. A new connection must receive fresh
 frames before the desktop releases its renderer.
 
