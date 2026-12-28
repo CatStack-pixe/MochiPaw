@@ -375,6 +375,9 @@ useTauriListen<ModelSwitchRequest>(LISTEN_KEY.MODEL_SWITCH_REQUESTED, async ({ p
     if (!canvas) throw new Error('The main model canvas is not ready.')
 
     explicitModelSwitchInProgress = true
+    // Imported models must pass desktop initialization before the transaction can commit.
+    // The normal handoff listener defers changes until after this transaction.
+    if (!widgetModelId(targetModel)) applyGamebarRendererHandoff(false)
     modelStore.currentModel = targetModel
     await nextTick()
 
