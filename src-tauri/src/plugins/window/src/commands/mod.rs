@@ -22,7 +22,7 @@ pub struct OverlayWindowState {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlaySessionConfig {
     pub enabled: bool,
@@ -55,6 +55,12 @@ pub async fn set_overlay_session<R: Runtime>(
 ) -> Result<OverlayWindowState, String> {
     let _ = config;
     Ok(OverlayWindowState::default())
+}
+
+#[cfg(not(target_os = "windows"))]
+#[command]
+pub fn set_overlay_input(frame: String) {
+    let _ = frame;
 }
 
 #[cfg(not(target_os = "windows"))]

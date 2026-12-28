@@ -1,9 +1,23 @@
+using Windows.Foundation;
 using Xunit;
 
 namespace MochiPaw.GameBarWidget.Tests
 {
     public class OverlayPresentationTests
     {
+        [Theory]
+        [InlineData(-200, 100, 600, 400, 1.5)]
+        [InlineData(-300, 150, 900, 600, 1.5)]
+        public void PhysicalBounds_ScalesOnceAndPreservesNegativeOffsets(
+            double x, double y, double width, double height, double dpiScale)
+        {
+            var bounds = new Rect(x, y, width, height);
+            Assert.Equal("{\"x\":-300,\"y\":150,\"width\":900,\"height\":600}",
+                OverlayPresentation.PhysicalBounds(bounds, 600, dpiScale));
+            Assert.Null(OverlayPresentation.PhysicalBounds(bounds, 0, dpiScale));
+            Assert.Null(OverlayPresentation.PhysicalBounds(bounds, 600, 0));
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(false, true)]

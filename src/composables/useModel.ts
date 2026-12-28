@@ -331,6 +331,7 @@ export function useModel(runtimeOptions: ModelRuntimeOptions = {}) {
       }
 
       modelStore.pressedKeys[shortcut] = layers
+      live2d.overlayInput?.highlight(layers.map(layer => layer.path))
     }
   }
 
@@ -542,6 +543,10 @@ export function useModel(runtimeOptions: ModelRuntimeOptions = {}) {
       x: applyMouseSensitivity(xRatio, sensitivity),
       y: applyMouseSensitivity(yRatio, sensitivity),
     }, mouseMirror.value, mouseMirrorY.value)
+    if (live2d.overlayInput) {
+      live2d.overlayInput.look = [position.x, position.y]
+      return
+    }
     const lookTargetX = 1 - 2 * position.x
     const lookTargetY = 1 - 2 * position.y
 
@@ -616,6 +621,7 @@ export function useModel(runtimeOptions: ModelRuntimeOptions = {}) {
   }
 
   async function handleAxisChange(id: string, value: number) {
+    if (live2d.overlayInput) return live2d.overlayInput.parameter(id, value)
     const range = live2d.getParameterValueRange(id)
 
     if (!range) return

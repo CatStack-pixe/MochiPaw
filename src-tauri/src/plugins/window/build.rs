@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "set_always_on_top",
     "set_pass_through",
     "set_overlay_session",
+    "set_overlay_input",
     "get_overlay_window_state",
     "set_taskbar_visibility",
     "set_webview_memory_target",

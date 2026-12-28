@@ -12,6 +12,7 @@ import { Application } from 'pixi.js'
 
 import type { ModelSize } from '@/composables/useModel'
 import type { ModelExpressionInfo, ModelMotionInfo } from '@/stores/model'
+import type { OverlayInput } from '@/utils/overlayInput'
 import type { ExpressionInfo, MotionInfo } from '@/vendor/easy-live2d'
 
 import { i18n } from '@/locales'
@@ -566,7 +567,11 @@ class Live2d {
     }
   }
 
+  public overlayInput?: OverlayInput
+  public lipSample?: () => number
+
   public startMotion(motion: MotionInfo) {
+    this.overlayInput?.play(motion.group, motion.no)
     return this.model?.startMotion({
       ...motion,
       priority: Priority.Normal,
@@ -574,10 +579,12 @@ class Live2d {
   }
 
   public setExpression(index: number) {
+    if (this.overlayInput) this.overlayInput.expression = index
     return this.model?.setExpression({ index })
   }
 
   public clearExpression() {
+    if (this.overlayInput) this.overlayInput.expression = null
     // easy-live2d exposes expression selection but not clearing. Stopping its
     // expression motion manager restores the model parameters saved before it ran.
     const expressionManager = (this.model as unknown as {
@@ -594,6 +601,8 @@ class Live2d {
   }
 
   public setLipSyncInput(sample?: () => number) {
+    this.lipSample = sample
+    if (this.overlayInput) this.overlayInput.sample = sample
     this.model?.setLipSyncInput(sample)
   }
 
@@ -602,6 +611,7 @@ class Live2d {
   }
 
   public setParameterValue(id: string, value: number | boolean) {
+    this.overlayInput?.parameter(id, value)
     this.trackFallbackPhysicsInput(id, Number(value))
 
     return this.model?.setParameterValueById(id, Number(value))

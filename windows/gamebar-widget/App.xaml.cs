@@ -49,7 +49,7 @@ namespace MochiPaw.GameBarWidget
             }
             catch
             {
-                // The widget remains usable for local Live2D controls even when
+                // The widget remains usable as a standalone preview even when
                 // the packaged bridge has not been installed or launched.
             }
         }
@@ -59,9 +59,8 @@ namespace MochiPaw.GameBarWidget
             base.OnBackgroundActivated(args);
 
             // The overlay app service is declared without an EntryPoint, so Windows
-            // delivers each connection here, in the app's own process. The bridge and
-            // MainPage both connect to it; each connection gets its own handler, which
-            // completes the task deferral when the connection closes or is canceled.
+            // delivers each bridge connection in the widget process. The page
+            // can receive transient input directly from the shared protocol.
             if (args.TaskInstance.TriggerDetails is AppServiceTriggerDetails)
             {
                 new GameBarOverlayService().Run(args.TaskInstance);

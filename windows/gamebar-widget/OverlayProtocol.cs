@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Windows.Data.Json;
 using Windows.Foundation.Collections;
 using Windows.Storage;
 
@@ -10,6 +11,9 @@ namespace MochiPaw.GameBarWidget
     {
         public const int CurrentVersion = 1;
         private const string Prefix = "overlay.";
+        private const int MaxInputBytes = 8 * 1024;
+        internal event Action<string, string> DesktopInputReceived;
+
         // The app service and the page share a process. Persist preferences,
         // but never treat a previous process's activity flags as a live desktop session.
         public static readonly OverlayProtocol Shared = new OverlayProtocol();
@@ -71,6 +75,7 @@ namespace MochiPaw.GameBarWidget
             var type = ReadString(request, "type");
             if (String.IsNullOrWhiteSpace(type)) return Error(null, "type is required");
 
+            ValueSet snapshot;
             lock (gate)
             {
                 switch (type)
@@ -160,11 +165,11 @@ namespace MochiPaw.GameBarWidget
                         var previousStateEnabled = ReadBool(settings, "enabled", false);
                         var previousStateActive = ReadBool(settings, "active", false);
                         var previousStateModelId = ReadString(settings, "model_id") ?? String.Empty;
-                        settings[Key("active")] = active;
-                        if (hasStateEnabled) settings[Key("enabled")] = (bool)stateEnabledValue;
-                        if (hasStateFps) settings[Key("target_fps")] = (int)stateFpsValue;
-                        if (hasPassThrough) settings[Key("pass_through")] = (bool)passThroughValue;
-                        if (hasModelId) settings[Key("model_id")] = (string)modelValue;
+                        SetIfChanged(settings, "active", active);
+                        if (hasStateEnabled) SetIfChanged(settings, "enabled", stateEnabledValue);
+                        if (hasStateFps) SetIfChanged(settings, "target_fps", stateFpsValue);
+                        if (hasPassThrough) SetIfChanged(settings, "pass_through", passThroughValue);
+                        if (hasModelId) SetIfChanged(settings, "model_id", modelValue);
                         var nextStateEnabled = hasStateEnabled ? (bool)stateEnabledValue : previousStateEnabled;
                         var nextStateModelId = hasModelId ? (string)modelValue : previousStateModelId;
                         if (!nextStateEnabled || !active || previousStateActive != active ||
@@ -181,7 +186,42 @@ namespace MochiPaw.GameBarWidget
                         return Error(type, "unknown message type");
                 }
 
-                return Snapshot(type, settings);
+                snapshot = Snapshot(type, settings);
+            }
+
+            // Input is a transient animation snapshot. Never put it in LocalSettings
+            // or a reply, and never call the UI subscriber under the settings lock.
+            if ((type == "get-overlay-state" || type == "set-overlay-state") &&
+                (bool)snapshot["rendering"])
+            {
+                ForwardDesktopInput(ReadString(request, "input_frame"), (string)snapshot["model_id"]);
+            }
+            return snapshot;
+        }
+
+        private void ForwardDesktopInput(string json, string modelId)
+        {
+            var handler = DesktopInputReceived;
+            if (handler == null || String.IsNullOrEmpty(json) ||
+                json.Length > MaxInputBytes || System.Text.Encoding.UTF8.GetByteCount(json) > MaxInputBytes ||
+                !JsonObject.TryParse(json, out var frame) ||
+                !frame.TryGetValue("modelId", out var model) || model.ValueType != JsonValueType.String ||
+                model.GetString() != modelId) return;
+
+            var message = new JsonObject
+            {
+                ["type"] = JsonValue.CreateStringValue("desktop-input"),
+                ["frame"] = frame,
+            };
+            handler(modelId, message.Stringify());
+        }
+
+        private static void SetIfChanged(IDictionary<string, object> settings, string field, object value)
+        {
+            var key = Key(field);
+            if (!settings.TryGetValue(key, out var previous) || !Object.Equals(previous, value))
+            {
+                settings[key] = value;
             }
         }
 
@@ -196,7 +236,7 @@ namespace MochiPaw.GameBarWidget
         private ValueSet Snapshot(string type, IDictionary<string, object> settings)
         {
             CheckDesktopSession(settings, renew: false);
-            return new ValueSet
+            var state = new ValueSet
             {
                 ["protocol_version"] = CurrentVersion,
                 ["accepted"] = true,
@@ -217,11 +257,11 @@ namespace MochiPaw.GameBarWidget
                 ["dpi_scale"] = 1.0,
                 ["minimized"] = false,
                 ["model_id"] = ReadString(settings, "model_id") ?? String.Empty,
-                ["rendering"] = OverlayRenderLease.IsRendering(
-                    ReadBool(settings, "enabled", false),
-                    ReadBool(settings, "active", false),
-                    ReadString(settings, "model_id") ?? String.Empty),
             };
+            state["rendering"] = OverlayRenderLease.IsRendering(
+                (bool)state["enabled"], (bool)state["active"], (string)state["model_id"], out var bounds);
+            if (bounds != null) state["widget_bounds"] = bounds;
+            return state;
         }
 
         private static string Key(string field) => Prefix + field;
@@ -271,8 +311,9 @@ namespace MochiPaw.GameBarWidget
         private static bool eligible;
         private static string modelId = String.Empty;
         private static long expiresAt;
+        private static string widgetBounds;
 
-        public static void SetEligibility(bool isEligible, string selectedModelId)
+        public static void SetEligibility(bool isEligible, string selectedModelId, string bounds = null)
         {
             lock (Gate)
             {
@@ -283,6 +324,7 @@ namespace MochiPaw.GameBarWidget
                     expiresAt = 0;
                 }
                 eligible = isEligible;
+                widgetBounds = isEligible ? bounds : null;
                 modelId = normalizedModelId;
             }
         }
@@ -309,12 +351,19 @@ namespace MochiPaw.GameBarWidget
             lock (Gate)
             {
                 eligible = false;
+                widgetBounds = null;
                 expiresAt = 0;
             }
         }
 
         public static bool IsRendering(bool overlayEnabled, bool sessionActive, string selectedModelId)
         {
+            return IsRendering(overlayEnabled, sessionActive, selectedModelId, out _);
+        }
+
+        public static bool IsRendering(bool overlayEnabled, bool sessionActive, string selectedModelId, out string bounds)
+        {
+            bounds = null;
             if (!overlayEnabled || !sessionActive) return false;
 
             lock (Gate)
@@ -331,6 +380,7 @@ namespace MochiPaw.GameBarWidget
                     return false;
                 }
 
+                bounds = widgetBounds;
                 return true;
             }
         }

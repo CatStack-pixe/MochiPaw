@@ -66,7 +66,7 @@ describe('storeManifest', () => {
   it('applies the Partner Center identity', () => {
     const result = storeManifest(manifest, readStoreIdentity(partnerCenterEnv))
 
-    assert.match(result, /<Identity\s+Name="12345CatStack\.MochiPaw"\s+Publisher="CN=8A1B2C3D-0000-4000-8000-1234567890AB"\s+Version="1\.0\.1\.0"/)
+    assert.match(result, /<Identity\s+Name="12345CatStack\.MochiPaw"\s+Publisher="CN=8A1B2C3D-0000-4000-8000-1234567890AB"\s+Version="1\.0\.2\.0"/)
     assert.match(result, /<PublisherDisplayName>CatStack<\/PublisherDisplayName>/)
     assert.doesNotMatch(result, /Publisher="CN=CatStack"/)
     // Other Name attributes, such as the target device family, must not change.
@@ -83,7 +83,7 @@ describe('storeManifest', () => {
   })
 
   it('rejects versions Partner Center does not accept', () => {
-    const revised = manifest.replace('Version="1.0.1.0"', 'Version="1.0.0.3"')
+    const revised = manifest.replace('Version="1.0.2.0"', 'Version="1.0.0.3"')
     assert.throws(() => storeManifest(revised, undefined), /version ending in \.0/)
     assert.throws(() => storeManifest('<Package />', undefined), /missing the <Identity> element/)
   })

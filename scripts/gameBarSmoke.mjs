@@ -33,6 +33,8 @@ export async function checkGameBar(browser, evidence) {
     await page.goto('https://mochipaw.local/src/gamebar/index.html')
     await page.waitForFunction(() => window.widgetEvents.some(e => e.type === 'widget-ready'))
     await post({ type: 'set-visible', visible: true })
+    assert.equal(await page.locator('button, output, .controls, #status').count(), 0)
+    const appearance = { mirror: true, opacity: 75, radius: 12, hideOnHover: true, hideOnHoverDelay: 0, smoothing: 0, motionSound: false }
     for (const [modelId, targetFPS] of [['standard', 60], ['keyboard', 90], ['gamepad', 120]]) {
       await post({ type: 'set-overlay-fps', targetFPS })
       await post({ type: 'set-model', modelId })
@@ -44,6 +46,29 @@ export async function checkGameBar(browser, evidence) {
           && !background.hidden && background.naturalWidth > 0 && background.src.includes(`/${modelId}/`)
       }, { modelId, targetFPS })
       await page.screenshot({ path: resolve(evidence, `widget-${modelId}.png`) })
+
+      const layer = modelId === 'gamepad' ? 'right-keys/South.png' : 'left-keys/KeyA.png'
+      const params = modelId === 'gamepad'
+        ? { CatParamStickLX: -0.8, CatParamStickShowLeftHand: 1 }
+        : { CatParamLeftHandDown: 1, ParamMouseLeftDown: 1 }
+      await post({ type: 'desktop-input', frame: { modelId, params, look: [0.9, 0.3], layers: [layer, '../invalid.png'], appearance } })
+      await page.waitForFunction((layer) => {
+        const stage = document.querySelector('#stage')
+        const images = stage.querySelectorAll('.pressed-key')
+        return stage.classList.contains('mirrored') && stage.style.borderRadius === '12%'
+          && images.length === 1 && images[0].naturalWidth > 0 && images[0].src.endsWith(layer)
+      }, layer)
+      await page.mouse.move(350, 230)
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#stage')).opacity === '0')
+      await page.mouse.move(0, 0)
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#stage')).opacity === '0.75')
+      await page.screenshot({ path: resolve(evidence, `widget-${modelId}-input.png`) })
+      await post({ type: 'desktop-input', frame: { modelId, params, layers: [layer], appearance, hovered: true } })
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#stage')).opacity === '0')
+      await post({ type: 'desktop-input', frame: { modelId, appearance, layers: [null], params, look: {} } })
+      await post({ type: 'desktop-input', frame: {} })
+      await page.waitForFunction(() => !document.querySelector('.pressed-key, .mirrored')
+        && getComputedStyle(document.querySelector('#stage')).opacity === '1')
     }
     await post({ type: 'set-visible', visible: false })
     const count = await page.evaluate(() => window.widgetEvents.length)

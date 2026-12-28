@@ -11,15 +11,13 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'
 describe('Game Bar widget page markup', () => {
   const html = read('src/gamebar/index.html')
 
-  it('closes the canvas explicitly so the controls and status are rendered', () => {
-    // <canvas /> is not self-closing in HTML: everything after it would become
-    // fallback content, which browsers never render.
-    assert.doesNotMatch(html, /<canvas\b[^>]*\/>/)
-    const canvas = html.match(/<canvas\b[^>]*>([\s\S]*?)<\/canvas>/)
-    assert.ok(canvas, 'expected an explicit </canvas>')
-    assert.equal(canvas[1].trim(), '')
-    assert.ok(html.indexOf('class="controls"') > html.indexOf('</canvas>'))
-    assert.ok(html.indexOf('id="status"') > html.indexOf('</canvas>'))
+  it('shows the pet without toolbars, native labels or status text', () => {
+    assert.match(html, /<canvas\b[^>]*>\s*<\/canvas>/)
+    assert.doesNotMatch(html, /<(?:button|output)\b|class="controls"|id="status"/)
+    const page = read('windows/gamebar-widget/MainPage.xaml')
+    assert.match(page, /<controls:WebView2\b/)
+    assert.doesNotMatch(page, /<(?:TextBlock|Button|Border)\b/)
+    assert.doesNotMatch(read('windows/gamebar-widget/MainPage.xaml.cs'), /StatusText|TargetText|set-controls-visible/)
   })
 
   it('draws the model background under the Live2D canvas, like the desktop pet', () => {

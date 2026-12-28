@@ -20,17 +20,21 @@ full-trust bridge used by the desktop Tauri app.
 No game-process injection, DLL loading, graphics hooks, or game-memory access is
 used.
 
-## Models and controls
+## Models and live input
 
-The widget contains a production Pixi/WebGL Live2D page, motion and expression
-controls, and three bundled modes (`standard`, `keyboard`, `gamepad`). Those
-preset models can run in the widget. For imported models the desktop keeps
+The widget shows only the pet and its background. It supports three bundled
+models (`standard`, `keyboard`, `gamepad`). For imported models the desktop keeps
 rendering the original model and the widget waits. No custom files are copied.
 
 As in the desktop pet, each mode's `resources/background.png` (the desk with its
 mouse pad, keyboard or gamepad) is drawn under the Live2D model in a box that
-keeps the model's aspect ratio. The pressed-key highlight images are not shown,
-because the widget does not receive keyboard, mouse or gamepad events.
+keeps the model's aspect ratio. With desktop sync enabled, the visible widget
+receives animation updates for that model, including input highlights and
+look direction. The app service forwards these updates in memory. It does
+not save them in package settings. Hiding the widget or ending desktop sync
+clears the last animation state. While the widget renders, it reports its
+rectangle in physical pixels to the desktop for hover and look calculations.
+The pointer's screen coordinates stay in the desktop app.
 
 ## Desktop handoff and fallback
 
@@ -39,7 +43,8 @@ active preset. A heartbeat is sent every 500 ms while frames are produced and
 expires after two seconds. Closing or hiding the widget, changing models,
 losing WebGL or losing the bridge invalidates that handoff. The desktop then
 restores its normal WebView2 memory target and reloads Live2D. The desktop
-checks the pipe every 250 ms from Rust with a two-second deadline per poll.
+polls the pipe from Rust every 250 ms while idle and up to 30 times per
+second during live input, with a two-second deadline per poll.
 This continues when the hidden desktop WebView throttles JavaScript timers.
 Preferences read the cached state and never open a second pipe connection.
 When WebGL returns, the widget reloads its local page and receives the current
@@ -49,7 +54,9 @@ frames before handing rendering back.
 On Windows, test with no game running. Open the widget and close Game Bar
 without pinning it. Verify that the pet returns to the desktop. Repeat with
 a pinned widget and switch apps. The pet should stay in the widget. Test each
-FPS cap, hide and reopen the widget, stop and restart the bridge, switch to a
+FPS cap and check that the cat reacts to input. Hold a key while disabling
+sync and confirm that the highlight clears in preview. Re-enable sync, hide
+and reopen the widget, stop and restart the bridge, switch to a
 custom model and disable the integration. Verify desktop rendering resumes
 with the original window placement and always-on-top preference.
 Use the RAM/GPU validation guide for before-and-after measurements. A successful
@@ -59,12 +66,11 @@ bridge response alone does not prove the model is rendering.
 
 The widget also works without the desktop app. When MochiPaw desktop has not
 enabled the Game Bar overlay, the widget renders a bundled pet (`standard`
-unless the desktop app last selected another mode) with its motion and
-expression controls whenever Game Bar shows it, and the status
-reads `Standalone preview`. Launching from the Start menu also opens a
-preview. Preview frames never trigger a desktop handoff. During a connected
-session, hiding the desktop pet or selecting an imported model pauses the
-widget. Rendering always pauses while Game Bar hides the widget.
+unless the desktop app last selected another mode) whenever Game Bar shows it.
+Launching from the Start menu also opens a preview. Preview frames never
+trigger a desktop handoff. During a connected session, hiding the desktop pet
+or selecting an imported model pauses the widget. Rendering always pauses
+while Game Bar hides the widget.
 
 If the desktop or bridge exits without disabling the overlay, the widget
 returns to preview after five seconds without a desktop state update. When
@@ -77,8 +83,8 @@ desktop pet's pass-through setting does not override Game Bar's input mode.
 
 ## Updating older installations
 
-Use widget 1.0.1.0 or newer with a desktop build that has a single Xbox Game
-Bar switch. Desktop builds with a target process list can pause the widget
+For live input, use widget 1.0.2.0 or newer with a desktop build that sends
+animation frames. Desktop builds with a target process list can pause the widget
 when no matching game is active. If the desktop reports an outdated widget,
 update the companion package too. Older widgets may accept a connection
 without confirming that they rendered a frame. The desktop keeps rendering

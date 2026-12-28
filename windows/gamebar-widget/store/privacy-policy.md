@@ -18,7 +18,8 @@ with it. Both are made by CatStack.
   Uninstalling the widget removes them.
 - The widget's helper process (`MochiPaw.GameBarBridge.exe`) only accepts local
   connections from your own Windows user account, so the desktop app can send
-  those settings. It does not access the network.
+  those settings and animation updates. The widget handles animation updates
+  in memory. The helper does not access the network.
 
 Xbox Game Bar and Microsoft Edge WebView2, which host the widget, are provided
 by Microsoft and are covered by the
@@ -30,7 +31,8 @@ The desktop app is a separate download from
 <https://github.com/CatStack-pixe/MochiPaw/releases>.
 
 - **Input:** it reads keyboard, mouse, and gamepad input on your device to
-  animate the pet. Input is not sent anywhere.
+  animate the pet. During Game Bar sync, the desktop sends animation state to
+  the local widget. Input stays on your device.
 - **Updates:** it requests update information and release notes from GitHub.
   GitHub receives the request as described in the
   [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
@@ -64,7 +66,8 @@ Questions about this policy:
 - 小组件在设备本地保存会话状态、帧率上限、所选内置模型和桌面版的点击穿透偏好。
   卸载小组件后，这些数据会被删除。
 - 小组件的辅助进程（`MochiPaw.GameBarBridge.exe`）只接受来自你当前 Windows
-  用户账户的本地连接，用于接收桌面版发送的上述设置；它不访问网络。
+  用户账户的本地连接，用于接收桌面版发送的设置和动画状态。小组件只在内存中
+  处理动画状态。辅助进程不访问网络。
 
 承载小组件的 Xbox Game Bar 和 Microsoft Edge WebView2 由 Microsoft 提供，
 适用 [Microsoft 隐私声明](https://privacy.microsoft.com/privacystatement)。
@@ -74,7 +77,7 @@ Questions about this policy:
 桌面版需单独下载：<https://github.com/CatStack-pixe/MochiPaw/releases>
 
 - **输入：** 桌面版在你的设备上读取键盘、鼠标和手柄输入，用于驱动桌宠动画；
-  输入内容不会被发送到任何地方。
+  启用 Game Bar 同步后，桌面版会将动画状态发送到本地小组件。输入内容不会离开设备。
 - **更新：** 桌面版会向 GitHub 请求更新信息和更新说明，GitHub 对该请求的处理
   适用 [GitHub 隐私声明](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)。
 - **受保护的模型包：** 当你导入并使用带有 MochiPaw 作者证明的模型包时，

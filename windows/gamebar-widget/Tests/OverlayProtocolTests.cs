@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Windows.Data.Json;
 using Windows.Foundation.Collections;
 using Xunit;
 
@@ -524,6 +525,88 @@ namespace MochiPaw.GameBarWidget.Tests
             System.Threading.Thread.Sleep(2100);
             Assert.False(OverlayRenderLease.IsRendering(true, true, "standard"));
             OverlayRenderLease.Invalidate();
+        }
+
+        [Theory]
+        [InlineData("get-overlay-state")]
+        [InlineData("set-overlay-state")]
+        public void InputFrame_OnlyReachesLiveRendererAndNeverTouchesSettings(string type)
+        {
+            var settings = new Dictionary<string, object>();
+            var state = Request("set-overlay-state", ("enabled", true), ("active", true),
+                ("model_id", "keyboard"), ("target_fps", 90), ("pass_through", true));
+            protocol.Handle(state, settings);
+            var readOnly = new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(settings);
+            var request = type == "get-overlay-state" ? Request(type) : state;
+            request["input_frame"] = "{\"modelId\":\"keyboard\",\"params\":{\"p\":0.5},\"layers\":[\"left\"]}";
+            var messages = new List<(string Model, string Json)>();
+            protocol.DesktopInputReceived += (modelId, message) => messages.Add((modelId, message));
+
+            OverlayRenderLease.SetEligibility(true, "keyboard");
+            protocol.Handle(request, readOnly);
+            Assert.Empty(messages);
+            OverlayRenderLease.RecordHeartbeat("keyboard", 1);
+            var reply = protocol.Handle(request, readOnly);
+            AssertAccepted(reply, type);
+            Assert.False(reply.ContainsKey("input_frame"));
+            var delivered = Assert.Single(messages);
+            Assert.Equal("keyboard", delivered.Model);
+            var message = JsonObject.Parse(delivered.Json);
+            Assert.Equal("desktop-input", message.GetNamedString("type"));
+            var frame = message.GetNamedObject("frame");
+            Assert.Equal(0.5, frame.GetNamedObject("params").GetNamedNumber("p"));
+            Assert.Equal("left", frame.GetNamedArray("layers").GetStringAt(0));
+
+            OverlayRenderLease.SetEligibility(false, "keyboard");
+            protocol.Handle(request, readOnly);
+            Assert.Single(messages);
+        }
+
+        [Fact]
+        public void InputFrame_SkipsInvalidStaleAndExpiredInput()
+        {
+            long now = 1;
+            var service = new OverlayProtocol(() => now);
+            var settings = new Dictionary<string, object>();
+            var received = 0;
+            service.DesktopInputReceived += (_, __) => received++;
+            service.Handle(Request("set-overlay-state", ("enabled", true), ("active", true),
+                ("model_id", "gamepad")), settings);
+            OverlayRenderLease.SetEligibility(true, "gamepad");
+            OverlayRenderLease.RecordHeartbeat("gamepad", 1);
+            const string input = "{\"modelId\":\"gamepad\"}";
+            foreach (var frame in new object[] { 42, "", "{", "[]", "{}", "{\"modelId\":7}",
+                "{\"modelId\":\"keyboard\"}", input + new string(' ', 8192) })
+            {
+                var reply = service.Handle(Request("get-overlay-state", ("input_frame", frame)), settings);
+                AssertAccepted(reply, "get-overlay-state");
+                Assert.Equal(true, reply["rendering"]);
+            }
+            service.Handle(Request("set-overlay-fps", ("target_fps", 90), ("input_frame", input)), settings);
+            var rejected = service.Handle(Request("set-overlay-state", ("active", "bad"), ("input_frame", input)), settings);
+            Assert.Equal(false, rejected["accepted"]);
+            now += 6 * System.Diagnostics.Stopwatch.Frequency;
+            var expired = service.Handle(Request("get-overlay-state", ("input_frame", input)), settings);
+            Assert.Equal(false, expired["rendering"]);
+            Assert.Equal(0, received);
+        }
+
+        [Fact]
+        public void WidgetBounds_OnlyReturnedWithLiveFramesAndNeverPersisted()
+        {
+            var settings = new Dictionary<string, object>();
+            protocol.Handle(Request("set-overlay-state", ("enabled", true), ("active", true),
+                ("model_id", "standard")), settings);
+            ValueSet Read() => protocol.Handle(Request("get-overlay-state"), settings);
+            const string bounds = "{\"x\":-5,\"y\":35,\"width\":600,\"height\":600}";
+            OverlayRenderLease.SetEligibility(true, "standard", bounds);
+            Assert.False(Read().ContainsKey("widget_bounds"));
+            OverlayRenderLease.RecordHeartbeat("standard", 10);
+            Assert.Equal(bounds, Read()["widget_bounds"]);
+            Assert.Equal(0, Read()["width"]);
+            Assert.False(settings.ContainsKey(Prefix + "widget_bounds"));
+            OverlayRenderLease.SetEligibility(false, "standard");
+            Assert.False(Read().ContainsKey("widget_bounds"));
         }
 
         [Fact]
