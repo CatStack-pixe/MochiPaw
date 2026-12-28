@@ -72,6 +72,7 @@ const overlayRuntimeStatus = computed(() => {
 
   const state = overlayRuntime.value
   if (state?.gamebarRendering && state.modelId === modelStore.currentModel?.mode) return t('pages.preference.cat.hints.overlayGameBarActive')
+  if (state?.error === 'gamebar-widget-outdated') return t('pages.preference.cat.hints.overlayGameBarOutdated')
   if (state?.error) return t('pages.preference.cat.hints.overlayGameBarUnavailable')
   return t('pages.preference.cat.hints.overlayWaiting')
 })

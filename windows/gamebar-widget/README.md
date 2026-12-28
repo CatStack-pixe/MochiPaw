@@ -75,6 +75,18 @@ Configure the Game Bar integration and FPS cap in MochiPaw preferences. The widg
 input behavior is controlled by Game Bar's own pin/click-through UI; the
 desktop pet's pass-through setting does not override Game Bar's input mode.
 
+## Updating older installations
+
+Use widget 1.0.1.0 or newer with a desktop build that has a single Xbox Game
+Bar switch. Desktop builds with a target process list can pause the widget
+when no matching game is active. If the desktop reports an outdated widget,
+update the companion package too. Older widgets may accept a connection
+without confirming that they rendered a frame. The desktop keeps rendering
+in that case.
+
+The bridge runs in the background without a console. The widget opens
+before it starts the bridge, so an unavailable bridge does not block preview.
+
 ## Build and package
 
 Requirements:

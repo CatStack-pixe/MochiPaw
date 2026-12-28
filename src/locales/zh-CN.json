@@ -156,6 +156,7 @@
           "overlayFPS": "实际帧率取决于屏幕刷新率、游戏负载和 Game Bar 调度。",
           "overlayWaiting": "正在等待小组件开始渲染。",
           "overlayGameBarActive": "小组件正在显示桌宠。",
+          "overlayGameBarOutdated": "小组件版本过旧，无法确认渲染状态。请更新 MochiPaw 的 Game Bar 小组件。桌宠将继续在桌面显示。",
           "overlayGameBarUnavailable": "小组件不可用。请确认已安装 MochiPaw 小组件，再按 Win+G 打开。",
           "overlayHidden": "桌宠已隐藏，重新显示后即可恢复叠加显示。",
           "overlayUnsupported": "Game Bar 暂时仅支持内置模型。"

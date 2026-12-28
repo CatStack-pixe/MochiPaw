@@ -35,6 +35,14 @@ namespace MochiPaw.GameBarWidget
                 return;
             }
 
+            var rootFrame = new Frame();
+            Window.Current.Content = rootFrame;
+            widget = new XboxGameBarWidget(widgetArgs, Window.Current.CoreWindow, rootFrame);
+            rootFrame.Navigate(typeof(MainPage), widget);
+            Window.Current.Closed += OnWidgetClosed;
+            Window.Current.Activate();
+
+            // Show the widget even when the desktop bridge is slow or unavailable.
             try
             {
                 await FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("OverlayBridge");
@@ -44,13 +52,6 @@ namespace MochiPaw.GameBarWidget
                 // The widget remains usable for local Live2D controls even when
                 // the packaged bridge has not been installed or launched.
             }
-
-            var rootFrame = new Frame();
-            Window.Current.Content = rootFrame;
-            widget = new XboxGameBarWidget(widgetArgs, Window.Current.CoreWindow, rootFrame);
-            rootFrame.Navigate(typeof(MainPage), widget);
-            Window.Current.Closed += OnWidgetClosed;
-            Window.Current.Activate();
         }
 
         protected override void OnBackgroundActivated(BackgroundActivatedEventArgs args)

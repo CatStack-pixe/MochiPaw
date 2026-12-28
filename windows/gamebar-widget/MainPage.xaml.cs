@@ -4,6 +4,7 @@ using System;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Foundation.Collections;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -88,6 +89,7 @@ namespace MochiPaw.GameBarWidget
             {
                 widget.VisibleChanged -= WidgetVisibleChanged;
                 widget.WindowBoundsChanged -= WidgetWindowBoundsChanged;
+                widget = null;
             }
             if (Live2DView.CoreWebView2 != null)
             {
@@ -207,12 +209,19 @@ namespace MochiPaw.GameBarWidget
 
         private void WidgetVisibleChanged(XboxGameBarWidget sender, object args)
         {
-            ApplyOverlayState();
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (widget == sender) ApplyOverlayState();
+            });
         }
 
         private void WidgetWindowBoundsChanged(XboxGameBarWidget sender, object args)
         {
-            TargetText.Text = $"Widget {sender.WindowBounds.Width:0}×{sender.WindowBounds.Height:0}";
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (widget != sender) return;
+                TargetText.Text = $"Widget {sender.WindowBounds.Width:0}×{sender.WindowBounds.Height:0}";
+            });
         }
 
         private void StateTimerTick(object sender, object args)

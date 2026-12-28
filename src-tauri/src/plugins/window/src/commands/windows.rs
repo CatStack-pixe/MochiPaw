@@ -298,20 +298,22 @@ pub async fn set_webview_memory_target<R: Runtime>(
     receiver.await.unwrap_or(false)
 }
 
-fn ensure_gamebar_request_accepted(response: &serde_json::Value) -> Result<(), String> {
-    if response
-        .get("accepted")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-    {
-        return Ok(());
+fn validate_gamebar_response(response: &serde_json::Value) -> Result<(), String> {
+    if response["accepted"] != true || !response["error"].is_null() {
+        return Err(response
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Game Bar widget rejected the overlay request")
+            .to_owned());
     }
 
-    Err(response
-        .get("error")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("Game Bar widget rejected the overlay request")
-        .to_owned())
+    // Earlier widgets accepted state updates without reporting frame delivery.
+    // A current widget can legitimately report false while it starts rendering.
+    match response.get("rendering") {
+        None => Err("gamebar-widget-outdated".to_owned()),
+        Some(serde_json::Value::Bool(_)) => Ok(()),
+        Some(_) => Err("Invalid Game Bar rendering status".to_owned()),
+    }
 }
 
 async fn gamebar_request(
@@ -340,7 +342,7 @@ async fn gamebar_request(
             return Err("Incomplete or oversized Game Bar reply".into());
         }
         let response = serde_json::from_str(&line).map_err(|error| error.to_string())?;
-        ensure_gamebar_request_accepted(&response)?;
+        validate_gamebar_response(&response)?;
         Ok(response)
     })
     .await
@@ -444,9 +446,43 @@ mod tests {
     }
 
     #[test]
+    fn only_accepted_replies_missing_rendering_report_an_outdated_widget() {
+        use super::validate_gamebar_response;
+
+        let session = enabled_session();
+        let mut snapshot = session.state_message();
+        snapshot["accepted"] = true.into();
+        assert_eq!(
+            validate_gamebar_response(&snapshot).unwrap_err(),
+            "gamebar-widget-outdated"
+        );
+
+        for invalid in [serde_json::Value::Null, "true".into(), 1.into()] {
+            snapshot["rendering"] = invalid;
+            assert_eq!(
+                validate_gamebar_response(&snapshot).unwrap_err(),
+                "Invalid Game Bar rendering status"
+            );
+        }
+        for response in [
+            serde_json::json!({"accepted": false, "error": "rejected"}),
+            serde_json::json!({"accepted": true, "error": "rejected", "rendering": true}),
+        ] {
+            assert_eq!(
+                validate_gamebar_response(&response).unwrap_err(),
+                "rejected"
+            );
+        }
+        assert!(validate_gamebar_response(&serde_json::json!({"rendering": true})).is_err());
+    }
+
+    #[test]
     fn stale_widget_snapshots_cannot_take_over() {
         let session = enabled_session();
         let mut snapshot = session.state_message();
+        snapshot["accepted"] = true.into();
+        snapshot["rendering"] = false.into();
+        assert!(super::validate_gamebar_response(&snapshot).is_ok());
         assert_eq!(session.rendering_status(&snapshot), Some(false));
         snapshot["rendering"] = true.into();
         assert_eq!(session.rendering_status(&snapshot), Some(true));

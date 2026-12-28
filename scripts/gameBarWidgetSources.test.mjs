@@ -47,6 +47,15 @@ describe('Game Bar widget manifest', () => {
     assert.match(manifest, /<uap:AppService Name="com\.catstack\.mochipaw\.overlay"/)
   })
 
+  it('activates the widget before starting a console-free bridge', () => {
+    const app = read('windows/gamebar-widget/App.xaml.cs')
+    const project = read('windows/gamebar-widget/Bridge/MochiPaw.GameBarBridge.csproj')
+    const activation = app.indexOf('Window.Current.Activate()')
+    const launch = app.indexOf('await FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync')
+    assert.ok(activation >= 0 && activation < launch)
+    assert.match(project, /<OutputType>WinExe<\/OutputType>/)
+  })
+
   it('handles background activation in the app class', () => {
     const app = read('windows/gamebar-widget/App.xaml.cs')
     assert.match(app, /override void OnBackgroundActivated\(BackgroundActivatedEventArgs args\)/)
