@@ -156,6 +156,7 @@
           "overlayFPS": "實際幀率取決於螢幕更新率、遊戲負載和 Game Bar 排程。",
           "overlayWaiting": "正在等待小工具開始算繪。",
           "overlayGameBarActive": "小工具正在顯示桌寵。",
+          "overlayGameBarOutdated": "小工具版本過舊，無法確認算繪狀態。請更新 MochiPaw 的 Game Bar 小工具。桌寵會繼續在桌面顯示。",
           "overlayGameBarUnavailable": "小工具無法使用。請確認已安裝 MochiPaw 小工具，再按 Win+G 開啟。",
           "overlayHidden": "桌寵已隱藏，重新顯示後即可恢復覆疊顯示。",
           "overlayUnsupported": "Game Bar 目前僅支援內建模型。"

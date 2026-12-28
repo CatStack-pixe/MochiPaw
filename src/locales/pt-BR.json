@@ -156,6 +156,7 @@
           "overlayFPS": "A taxa real depende da tela, do jogo e do agendamento da Game Bar.",
           "overlayWaiting": "Aguardando o início da renderização no widget.",
           "overlayGameBarActive": "O widget está exibindo seu mascote.",
+          "overlayGameBarOutdated": "O widget não consegue confirmar a renderização. Atualize o widget MochiPaw da Game Bar. O mascote continuará na área de trabalho.",
           "overlayGameBarUnavailable": "Widget indisponível. Verifique se o widget MochiPaw está instalado e abra-o com Win+G.",
           "overlayHidden": "Mostre o mascote para retomar a sobreposição.",
           "overlayUnsupported": "A Game Bar aceita apenas modelos integrados por enquanto."

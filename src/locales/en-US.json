@@ -156,6 +156,7 @@
           "overlayFPS": "Actual FPS depends on your display, the game and Game Bar scheduling.",
           "overlayWaiting": "Waiting for the widget to start rendering.",
           "overlayGameBarActive": "The widget is showing your pet.",
+          "overlayGameBarOutdated": "This widget cannot confirm rendering. Update the MochiPaw Game Bar widget. Your pet will stay on the desktop.",
           "overlayGameBarUnavailable": "Widget unavailable. Check that the MochiPaw widget is installed, then open it with Win+G.",
           "overlayHidden": "Show the pet to resume the overlay.",
           "overlayUnsupported": "Game Bar currently supports built-in models only."

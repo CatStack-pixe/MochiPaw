@@ -9,7 +9,7 @@
   <Identity
     Name="CatStack.MochiPaw.GameBarWidget"
     Publisher="CN=CatStack"
-    Version="1.0.0.0" />
+    Version="1.0.1.0" />
   <Properties>
     <DisplayName>MochiPaw Game Bar Overlay</DisplayName>
     <PublisherDisplayName>CatStack</PublisherDisplayName>

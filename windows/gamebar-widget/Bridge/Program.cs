@@ -11,37 +11,24 @@ internal static class Program
     private const string AppServiceName = "com.catstack.mochipaw.overlay";
     // Leave headroom for the desktop's two-second pipe deadline.
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(1500);
-    private static readonly CancellationTokenSource Shutdown = new();
 
-    private static async Task<int> Main()
+    private static async Task Main()
     {
-        using var mutex = new Mutex(true, @"Local\MochiPaw.GameBarBridge", out var firstInstance);
-        if (!firstInstance) return 0;
+        using var mutex = new Mutex(false, @"Local\MochiPaw.GameBarBridge", out var firstInstance);
+        if (!firstInstance) return;
 
-        Console.CancelKeyPress += (_, eventArgs) =>
-        {
-            eventArgs.Cancel = true;
-            Shutdown.Cancel();
-        };
-
-        while (!Shutdown.IsCancellationRequested)
+        while (true)
         {
             try
             {
-                await PipeExchange.ServeOnceAsync(PipeName, ForwardToWidgetAsync, RequestTimeout, Shutdown.Token);
-            }
-            catch (OperationCanceledException) when (Shutdown.IsCancellationRequested)
-            {
-                break;
+                await PipeExchange.ServeOnceAsync(PipeName, ForwardToWidgetAsync, RequestTimeout, CancellationToken.None);
             }
             catch (Exception error)
             {
-                Console.Error.WriteLine(error);
-                await Task.Delay(250, Shutdown.Token).ContinueWith(_ => { }, TaskScheduler.Default);
+                System.Diagnostics.Trace.TraceError("Game Bar pipe error: {0}", error.Message);
+                await Task.Delay(250);
             }
         }
-
-        return 0;
     }
 
     private static async Task<Dictionary<string, object?>> ForwardToWidgetAsync(string line, CancellationToken token)

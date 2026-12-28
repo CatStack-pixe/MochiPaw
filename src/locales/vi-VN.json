@@ -156,6 +156,7 @@
           "overlayFPS": "FPS thực tế phụ thuộc vào màn hình, trò chơi và lịch xử lý của Game Bar.",
           "overlayWaiting": "Đang chờ tiện ích bắt đầu hiển thị.",
           "overlayGameBarActive": "Tiện ích đang hiển thị thú cưng.",
+          "overlayGameBarOutdated": "Tiện ích không thể xác nhận việc hiển thị. Hãy cập nhật tiện ích MochiPaw trên Game Bar. Thú cưng vẫn ở trên màn hình nền.",
           "overlayGameBarUnavailable": "Tiện ích không khả dụng. Kiểm tra xem tiện ích MochiPaw đã được cài đặt chưa rồi mở bằng Win+G.",
           "overlayHidden": "Hiện thú cưng để tiếp tục hiển thị lớp phủ.",
           "overlayUnsupported": "Game Bar hiện chỉ hỗ trợ các mô hình có sẵn."
