@@ -10,7 +10,6 @@ export type HotKey
     | 'mirrorMode'
     | 'penetrable'
     | 'alwaysOnTop'
-    | 'gameMode'
     | 'pomodoroStart'
     | 'pomodoroPause'
     | 'pomodoroResume'
@@ -22,7 +21,6 @@ export const useShortcutStore = defineStore('shortcut', () => {
   const mirrorMode = ref('')
   const penetrable = ref('')
   const alwaysOnTop = ref('')
-  const gameMode = ref('Ctrl+Shift+G')
   const pomodoroStart = ref('')
   const pomodoroPause = ref('')
   const pomodoroResume = ref('')
@@ -34,7 +32,6 @@ export const useShortcutStore = defineStore('shortcut', () => {
     mirrorMode,
     penetrable,
     alwaysOnTop,
-    gameMode,
     pomodoroStart,
     pomodoroPause,
     pomodoroResume,

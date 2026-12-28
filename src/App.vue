@@ -63,7 +63,6 @@ const {
   mirrorMode,
   penetrable,
   alwaysOnTop,
-  gameMode,
   pomodoroStart,
   pomodoroPause,
   pomodoroResume,
@@ -187,10 +186,6 @@ if (appWindow.label === WINDOW_LABEL.MAIN) {
 
   useKeyPress(alwaysOnTop, () => {
     catStore.window.alwaysOnTop = !catStore.window.alwaysOnTop
-  }, { enabled: shortcutPersistenceReady })
-
-  useKeyPress(gameMode, () => {
-    catStore.window.gameMode.enabled = !catStore.window.gameMode.enabled
   }, { enabled: shortcutPersistenceReady })
 
   useKeyPress(pomodoroStart, () => runPomodoroShortcut('start'), { enabled: shortcutPersistenceReady })
@@ -420,6 +415,7 @@ async function initializeApplication() {
   await generalStore.init()
   logStep('app-init', 'start shortcut persistence', { windowLabel: appWindow.label })
   await shortcutStore.$tauri.start()
+  Reflect.deleteProperty(shortcutStore.$state, 'gameMode')
   shortcutPersistenceReady.value = true
   logStep('app-init', 'start typing stats persistence', { windowLabel: appWindow.label })
   setTypingStatsPersistenceWritable(appWindow.label === WINDOW_LABEL.MAIN)

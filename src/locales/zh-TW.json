@@ -114,8 +114,6 @@
           "windowSettings": "視窗設定",
           "passThrough": "貓咪鎖定",
           "alwaysOnTop": "視窗置頂",
-          "gameMode": "遊戲模式",
-          "gameProcesses": "目標處理程序名稱",
           "returnToScreen": "移回螢幕內",
           "windowSize": "視窗尺寸",
           "windowRadius": "視窗圓角",
@@ -131,11 +129,8 @@
           "qualityEconomy": "節省資源",
           "qualityBalanced": "均衡",
           "qualityNative": "原生",
-          "overlayEnabled": "遊戲內覆蓋",
-          "overlayFPS": "覆蓋影格率上限",
-          "overlayBackend": "覆蓋方式",
-          "overlayDesktop": "桌面視窗",
-          "overlayGameBar": "Xbox Game Bar"
+          "overlayEnabled": "Xbox Game Bar",
+          "overlayFPS": "Game Bar 幀率上限"
         },
         "hints": {
           "windowRelativeMouseLook": "啟用後，滑鼠視角會根據貓咪視窗邊界計算；關閉後恢復依螢幕邊界計算。",
@@ -151,20 +146,19 @@
           "typingExpression": "啟用後，打字時會在設定的隨機延遲範圍內，從選中的組裡隨機觸發動作或表情。",
           "passThrough": "啟用後，鎖定貓咪視窗互動，滑鼠操作會穿透到下方應用程式。",
           "alwaysOnTop": "啟用後，視窗始終顯示在其他應用程式上方。",
-          "gameMode": "在 Windows 上，桌寵不會啟用視窗或持續爭奪已設定遊戲處理程序的視窗層級。真正獨占全螢幕時桌寵可能不可見。",
           "returnToScreen": "將貓咪視窗移到目前滑鼠所在螢幕的可見區域。",
           "windowSize": "使用滑動條快速調整視窗大小，也可以輸入百分比精確設定。",
           "autoReleaseDelay": "由於 Windows 下部份系統級按鍵無法擷取釋放事件，超時後將自動視為已釋放。",
           "hideOnHover": "啟用後，滑鼠游標懸停視窗時自動隱藏。可設定延遲時間，0 表示立即隱藏。",
           "maxFPS": "限制模型渲染的最大幀率，降低幀率可以減少 CPU/GPU 佔用。",
           "renderQuality": "套用於所有桌寵。節省資源將像素密度限制為 1 倍，均衡為 2 倍，原生跟隨顯示器。較低密度可減少 GPU 緩衝區佔用，畫面可能變柔和；模型紋理維持原樣。",
-          "overlayEnabled": "啟用後，寵物會顯示在符合條件的遊戲視窗上方；關閉後恢復一般桌面行為。",
-          "overlayFPS": "設定 Live2D 覆蓋算繪的影格率上限。實際影格率仍受螢幕更新率、遊戲和 Game Bar 排程影響。",
-          "overlayBackend": "桌面模式適用於視窗或無邊框遊戲；Xbox Game Bar 模式需要安裝配套小工具，獨占全螢幕時由 Game Bar 承載。",
-          "overlayWaiting": "正在等待符合條件的遊戲視窗位於前景。",
-          "overlayDesktopActive": "桌面覆蓋已顯示在符合條件的遊戲視窗上。",
-          "overlayGameBarActive": "Game Bar 小工具已連線並顯示覆蓋。",
-          "overlayGameBarUnavailable": "Game Bar 小工具未連線。請先建置並安裝配套小工具，再使用 Win+G 固定。"
+          "overlayEnabled": "按 Win+G 開啟並釘選 MochiPaw 小工具。小工具停止算繪後，桌寵會自動回到桌面。",
+          "overlayFPS": "實際幀率取決於螢幕更新率、遊戲負載和 Game Bar 排程。",
+          "overlayWaiting": "正在等待小工具開始算繪。",
+          "overlayGameBarActive": "小工具正在顯示桌寵。",
+          "overlayGameBarUnavailable": "小工具無法使用。請確認已安裝 MochiPaw 小工具，再按 Win+G 開啟。",
+          "overlayHidden": "桌寵已隱藏，重新顯示後即可恢復覆疊顯示。",
+          "overlayUnsupported": "Game Bar 目前僅支援內建模型。"
         }
       },
       "general": {
@@ -371,7 +365,6 @@
           "mirrorMode": "鏡像模式",
           "passThrough": "貓咪鎖定",
           "alwaysOnTop": "視窗置頂",
-          "gameMode": "切換遊戲模式",
           "pomodoroToggle": "開始 / 暫停 / 繼續番茄鐘",
           "pomodoroReset": "重設番茄鐘",
           "pomodoroSkip": "跳過目前階段"
@@ -382,7 +375,6 @@
           "mirrorMode": "切換貓咪的鏡像模式。",
           "passThrough": "切換是否鎖定貓咪視窗互動。",
           "alwaysOnTop": "切換貓咪視窗是否置頂。",
-          "gameMode": "切換 Windows 遊戲相容模式。",
           "pomodoroToggle": "依目前狀態開始、暫停或繼續番茄鐘。",
           "pomodoroReset": "將番茄鐘重設為目前階段的起始時間。",
           "pomodoroSkip": "完成並跳過目前番茄鐘階段。"
@@ -396,7 +388,6 @@
           "appInfo": "軟體資訊",
           "authorInfo": "作者資訊",
           "contributors": "GitHub 貢獻者",
-          "repository": "專案儲存庫",
           "license": "授權條款",
           "openSource": "開源網址",
           "debugMonitor": "監控除錯",
@@ -408,6 +399,7 @@
           "appInfo": "複製軟體資訊並提供給 Bug Issue。",
           "authorInfo": "專案作者與協作者資訊。",
           "contributors": "貢獻者清單會在發佈時從 MochiPaw GitHub 儲存庫產生，並隨應用程式離線提供。",
+          "openLinkFailed": "無法開啟連結，請在瀏覽器中前往 {url}",
           "contributorsLoading": "正在載入隨應用程式打包的貢獻者資訊...",
           "contributorsUnavailable": "無法讀取隨應用程式打包的貢獻者資訊。請重新安裝應用程式或重試。",
           "license": "衍生自 BongoCat 的程式碼和資源適用 MIT 授權；只有 CatStack 獨立創作的檔案適用 PolyForm Noncommercial 1.0.0。完整範圍、署名及第三方條款請參閱儲存庫中的 LICENSE 與 NOTICE。",
@@ -419,7 +411,7 @@
         "buttons": {
           "checkUpdate": "檢查更新",
           "copy": "複製",
-          "openRepository": "開啟儲存庫",
+          "afdian": "愛發電",
           "viewLicense": "檢視授權條款",
           "retry": "重試",
           "feedbackIssues": "回饋問題",

@@ -114,8 +114,6 @@
           "windowSettings": "窗口设置",
           "passThrough": "猫咪锁定",
           "alwaysOnTop": "窗口置顶",
-          "gameMode": "游戏模式",
-          "gameProcesses": "目标进程名称",
           "returnToScreen": "回到屏幕内",
           "windowSize": "窗口尺寸",
           "windowRadius": "窗口圆角",
@@ -131,11 +129,8 @@
           "qualityEconomy": "节省资源",
           "qualityBalanced": "均衡",
           "qualityNative": "原生",
-          "overlayEnabled": "游戏内覆盖",
-          "overlayFPS": "覆盖帧率上限",
-          "overlayBackend": "覆盖方式",
-          "overlayDesktop": "桌面窗口",
-          "overlayGameBar": "Xbox Game Bar"
+          "overlayEnabled": "Xbox Game Bar",
+          "overlayFPS": "Game Bar 帧率上限"
         },
         "hints": {
           "windowRelativeMouseLook": "开启后，鼠标视角将根据宠物窗口边界计算；关闭后恢复按显示器边界计算。",
@@ -151,20 +146,19 @@
           "typingExpression": "启用后，打字时会在设置的随机延迟范围内，从选中的组里随机触发动作或表情。",
           "passThrough": "启用后，锁定猫咪窗口交互，鼠标操作会穿透到下方应用。",
           "alwaysOnTop": "启用后，窗口始终显示在其他应用程序上方。",
-          "gameMode": "Windows 下，桌宠不会激活窗口或持续争抢已配置游戏进程的窗口层级。真正独占全屏时桌宠可能不可见。",
           "returnToScreen": "将猫猫窗口移动到当前鼠标所在屏幕的可见区域。",
           "windowSize": "使用滑动条快速调整窗口大小，也可以输入百分比精确设置。",
           "autoReleaseDelay": "由于 Windows 下部分系统级按键无法捕获释放事件，超时后将自动视为已释放。",
           "hideOnHover": "启用后，鼠标悬停窗口时自动隐藏。可设置延迟时间，0 表示立即隐藏。",
           "maxFPS": "限制模型渲染的最大帧率，降低帧率可以减少 CPU/GPU 占用。",
           "renderQuality": "应用于所有桌宠。节省资源将像素密度限制为 1 倍，均衡为 2 倍，原生跟随显示器。较低密度可减少 GPU 缓冲区占用，画面可能变柔和；模型纹理保持原样。",
-          "overlayEnabled": "启用后，宠物会在匹配的游戏窗口前显示；关闭后恢复普通桌面行为。",
-          "overlayFPS": "设置 Live2D 覆盖渲染的帧率上限。实际帧率还受显示刷新率、游戏和 Game Bar 调度影响。",
-          "overlayBackend": "桌面模式适用于窗口化或无边框游戏；Xbox Game Bar 模式需要安装配套小组件，独占全屏时由 Game Bar 承载。",
-          "overlayWaiting": "等待匹配的游戏窗口位于前台。",
-          "overlayDesktopActive": "桌面覆盖已显示在匹配的游戏窗口上。",
-          "overlayGameBarActive": "Game Bar 小组件已连接并显示覆盖。",
-          "overlayGameBarUnavailable": "Game Bar 小组件未连接。请先构建并安装配套小组件，再用 Win+G 固定它。"
+          "overlayEnabled": "按 Win+G 打开并固定 MochiPaw 小组件。小组件停止渲染后，桌宠会自动回到桌面。",
+          "overlayFPS": "实际帧率取决于屏幕刷新率、游戏负载和 Game Bar 调度。",
+          "overlayWaiting": "正在等待小组件开始渲染。",
+          "overlayGameBarActive": "小组件正在显示桌宠。",
+          "overlayGameBarUnavailable": "小组件不可用。请确认已安装 MochiPaw 小组件，再按 Win+G 打开。",
+          "overlayHidden": "桌宠已隐藏，重新显示后即可恢复叠加显示。",
+          "overlayUnsupported": "Game Bar 暂时仅支持内置模型。"
         }
       },
       "general": {
@@ -385,7 +379,6 @@
           "mirrorMode": "镜像模式",
           "passThrough": "猫咪锁定",
           "alwaysOnTop": "窗口置顶",
-          "gameMode": "切换游戏模式",
           "pomodoroToggle": "开始 / 暂停 / 继续番茄钟",
           "pomodoroReset": "重置番茄钟",
           "pomodoroSkip": "跳过当前阶段"
@@ -396,7 +389,6 @@
           "mirrorMode": "切换猫咪的镜像模式。",
           "passThrough": "切换是否锁定猫咪窗口交互。",
           "alwaysOnTop": "切换猫咪窗口是否置顶。",
-          "gameMode": "切换 Windows 游戏兼容模式。",
           "pomodoroToggle": "根据当前状态开始、暂停或继续番茄钟。",
           "pomodoroReset": "将番茄钟重置到当前阶段的起始时间。",
           "pomodoroSkip": "完成并跳过当前番茄钟阶段。"
@@ -410,7 +402,6 @@
           "appInfo": "软件信息",
           "authorInfo": "作者信息",
           "contributors": "GitHub 贡献者",
-          "repository": "项目仓库",
           "license": "许可证",
           "openSource": "开源地址",
           "debugMonitor": "监控调试",
@@ -422,6 +413,7 @@
           "appInfo": "复制软件信息并提供给 Bug Issue。",
           "authorInfo": "项目作者、协作者、交流群与原项目来源信息。",
           "contributors": "贡献者列表在发布时从 MochiPaw GitHub 仓库生成，并随应用离线提供。",
+          "openLinkFailed": "无法打开链接，请在浏览器中访问 {url}",
           "contributorsLoading": "正在加载随应用打包的贡献者信息...",
           "contributorsUnavailable": "无法读取随应用打包的贡献者信息。请重新安装应用或重试。",
           "license": "继承自 BongoCat 的代码和资源适用 MIT 许可证；仅 CatStack 独立创作的文件适用 PolyForm Noncommercial 1.0.0。完整适用范围、署名和第三方条款请查看仓库中的 LICENSE 与 NOTICE。",
@@ -433,7 +425,7 @@
         "buttons": {
           "checkUpdate": "检查更新",
           "copy": "复制",
-          "openRepository": "打开仓库",
+          "afdian": "爱发电",
           "viewLicense": "查看许可证",
           "retry": "重试",
           "feedbackIssues": "反馈问题",

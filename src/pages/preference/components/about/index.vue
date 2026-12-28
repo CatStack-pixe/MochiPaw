@@ -4,13 +4,14 @@
  -->
 
 <script setup lang="ts">
+import { GithubOutlined, HeartFilled } from '@antdv-next/icons'
 import { getTauriVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { arch, platform, version } from '@tauri-apps/plugin-os'
-import { Button, Descriptions, message } from 'antdv-next'
+import { Button, Descriptions, Flex, message } from 'antdv-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -18,7 +19,7 @@ import type { ProcessMetrics } from '@/plugins/adminStatus'
 
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
-import { LISTEN_KEY } from '@/constants'
+import { AFDIAN_LINK, GITHUB_LINK, LISTEN_KEY } from '@/constants'
 import { compactProcessMemory, getProcessMetrics } from '@/plugins/adminStatus'
 import { useAppStore } from '@/stores/app'
 import { logError } from '@/utils/diagnostics'
@@ -38,9 +39,8 @@ let metricsRefreshing = false
 let disposed = false
 const isWindows = platform() === 'windows'
 const METRICS_REFRESH_INTERVAL = 2000
-const GITHUB_REPOSITORY_URL = 'https://github.com/CatStack-pixe/MochiPaw'
 const CONTRIBUTORS_MANIFEST_URL = '/contributors.json'
-const GITHUB_LICENSE_URL = `${GITHUB_REPOSITORY_URL}/blob/master/LICENSE`
+const GITHUB_LICENSE_URL = `${GITHUB_LINK}/blob/master/LICENSE`
 
 interface GitHubContributor {
   login: string
@@ -68,6 +68,15 @@ onBeforeUnmount(() => {
     window.clearTimeout(metricsTimer)
   }
 })
+
+async function openProjectLink(url: string) {
+  try {
+    await openUrl(url)
+  } catch (error) {
+    logError('[about] failed to open external link', { url, error })
+    message.error(t('pages.preference.about.hints.openLinkFailed', { url }))
+  }
+}
 
 function handleUpdate() {
   emit(LISTEN_KEY.UPDATE_APP)
@@ -267,12 +276,37 @@ const metricsItems = computed(() => [
       :description="`v${appStore.version}`"
       :title="appStore.name"
     >
-      <Button
-        type="primary"
-        @click="handleUpdate"
+      <Flex
+        align="center"
+        gap="small"
+        justify="end"
+        wrap="wrap"
       >
-        {{ $t('pages.preference.about.buttons.checkUpdate') }}
-      </Button>
+        <Button
+          :title="GITHUB_LINK"
+          @click="openProjectLink(GITHUB_LINK)"
+        >
+          <template #icon>
+            <GithubOutlined />
+          </template>
+          GitHub
+        </Button>
+        <Button
+          :title="AFDIAN_LINK"
+          @click="openProjectLink(AFDIAN_LINK)"
+        >
+          <template #icon>
+            <HeartFilled class="text-pink-5" />
+          </template>
+          {{ $t('pages.preference.about.buttons.afdian') }}
+        </Button>
+        <Button
+          type="primary"
+          @click="handleUpdate"
+        >
+          {{ $t('pages.preference.about.buttons.checkUpdate') }}
+        </Button>
+      </Flex>
     </ProListItem>
 
     <ProListItem
@@ -329,20 +363,11 @@ const metricsItems = computed(() => [
     </ProListItem>
 
     <ProListItem
-      :description="GITHUB_REPOSITORY_URL"
-      :title="$t('pages.preference.about.labels.repository')"
-    >
-      <Button @click="openUrl(GITHUB_REPOSITORY_URL)">
-        {{ $t('pages.preference.about.buttons.openRepository') }}
-      </Button>
-    </ProListItem>
-
-    <ProListItem
       :description="$t('pages.preference.about.hints.license')"
       :title="$t('pages.preference.about.labels.license')"
       vertical
     >
-      <Button @click="openUrl(GITHUB_LICENSE_URL)">
+      <Button @click="openProjectLink(GITHUB_LICENSE_URL)">
         {{ $t('pages.preference.about.buttons.viewLicense') }}
       </Button>
     </ProListItem>

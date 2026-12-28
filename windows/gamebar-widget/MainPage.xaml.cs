@@ -15,7 +15,7 @@ namespace MochiPaw.GameBarWidget
         private XboxGameBarWidget widget;
         private uint targetFps = 60;
         private bool overlayEnabled;
-        private bool targetActive;
+        private bool sessionActive;
         private string selectedModelId = "standard";
         private int actualFps = -1;
         private bool live2DReady;
@@ -161,10 +161,7 @@ namespace MochiPaw.GameBarWidget
                     case "render-heartbeat":
                         var heartbeatModelId = ReadMessageString(message, "modelId");
                         var renderedFrames = ReadMessageInt(message, "frames");
-                        UpdateRenderLeaseEligibility();
-                        if (CurrentPresentationMode() == OverlayPresentationMode.FollowingGame &&
-                            live2DReady && modelLoaded &&
-                            heartbeatModelId == selectedModelId)
+                        if (UpdateRenderLeaseEligibility() && heartbeatModelId == selectedModelId)
                         {
                             OverlayRenderLease.RecordHeartbeat(heartbeatModelId, renderedFrames);
                         }
@@ -245,9 +242,10 @@ namespace MochiPaw.GameBarWidget
             {
                 selectedModelId = modelId;
             }
-            overlayEnabled = state.TryGetValue("enabled", out var enabledValue) &&
+            // A Start menu launch is a standalone preview, never a Game Bar host.
+            overlayEnabled = widget != null && state.TryGetValue("enabled", out var enabledValue) &&
                 enabledValue is bool isEnabled && isEnabled;
-            targetActive = state.TryGetValue("active", out var activeValue) &&
+            sessionActive = state.TryGetValue("active", out var activeValue) &&
                 activeValue is bool isActive && isActive;
             if (!String.Equals(previousModelId, selectedModelId, StringComparison.Ordinal))
             {
@@ -264,7 +262,7 @@ namespace MochiPaw.GameBarWidget
 
         private OverlayPresentationMode CurrentPresentationMode()
         {
-            return OverlayPresentation.Resolve(overlayEnabled, targetActive, IsWidgetVisible());
+            return OverlayPresentation.Resolve(overlayEnabled, sessionActive, IsWidgetVisible());
         }
 
         private void ApplyOverlayState()
@@ -313,31 +311,28 @@ namespace MochiPaw.GameBarWidget
             }
         }
 
-        private void UpdateRenderLeaseEligibility()
+        private bool UpdateRenderLeaseEligibility()
         {
-            var followsActiveGame =
-                widget != null &&
-                widget.Visible &&
-                CurrentPresentationMode() == OverlayPresentationMode.FollowingGame &&
-                live2DReady &&
-                modelLoaded;
-            OverlayRenderLease.SetEligibility(followsActiveGame, selectedModelId);
+            if (widget == null) return false;
+            var eligible = OverlayPresentation.CanReportFrames(CurrentPresentationMode(), live2DReady, modelLoaded);
+            OverlayRenderLease.SetEligibility(eligible, selectedModelId);
+            return eligible;
         }
 
         private void UpdateStatus()
         {
             switch (CurrentPresentationMode())
             {
-                case OverlayPresentationMode.FollowingGame:
+                case OverlayPresentationMode.DesktopOverlay:
                     StatusText.Text = actualFps >= 0
                         ? $"Live2D {actualFps} / {targetFps} FPS"
                         : $"Live2D target: {targetFps} FPS";
                     break;
                 case OverlayPresentationMode.Preview:
-                    StatusText.Text = "Preview · start MochiPaw desktop to follow games";
+                    StatusText.Text = "Standalone preview";
                     break;
-                case OverlayPresentationMode.WaitingForGame:
-                    StatusText.Text = "Waiting for the selected game window";
+                case OverlayPresentationMode.Paused:
+                    StatusText.Text = "Desktop overlay paused";
                     break;
                 default:
                     StatusText.Text = "Paused while the widget is hidden";

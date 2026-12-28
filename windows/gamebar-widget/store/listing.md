@@ -53,9 +53,8 @@ you play.
   whenever Game Bar hides the widget.
 - No game-process injection, DLL loading, graphics hooks, or game-memory
   access.
-- Works with the free MochiPaw desktop app (optional). It shows the pet only
-  while your chosen game is in the foreground and lets you switch models and
-  the frame-rate cap.
+- Connect the free MochiPaw desktop app to choose a built-in model and a
+  frame-rate cap. The desktop pet returns when you hide the widget.
 
 MochiPaw is made by CatStack. The source code is available on GitHub.
 
@@ -67,7 +66,7 @@ Pin it over windowed, borderless, and fullscreen games
 Lightweight standalone widget, no account required
 Motion and expression controls
 Up to 60 FPS, or 90 / 120 FPS with the desktop app; paused while hidden
-Optional MochiPaw desktop app follows your chosen game
+Sync a built-in model and frame-rate cap with the optional desktop app
 ```
 
 **Search terms:** desktop pet, Live2D, cat, Game Bar, overlay, widget, MochiPaw
@@ -88,8 +87,8 @@ MochiPaw 把它的 Live2D 猫咪带进了 Xbox Game Bar。按 Win+G，打开小�
 - Live2D 猫咪，可以点按钮切换动作和表情。
 - 默认最高 60 FPS（搭配桌面版可选 90 / 120 FPS）；Game Bar 隐藏小组件时自动暂停渲染。
 - 不注入游戏进程，不加载 DLL，不挂钩图形接口，不读取游戏内存。
-- 可搭配免费的 MochiPaw 桌面版（可选）：只在你选定的游戏位于前台时显示，
-  还能切换模型和帧率上限。
+- 搭配免费的 MochiPaw 桌面版，可以同步内置模型和帧率上限。
+  隐藏小组件后，猫咪会回到桌面。
 
 MochiPaw 由 CatStack 制作，源代码公开在 GitHub。
 
@@ -101,7 +100,7 @@ MochiPaw 由 CatStack 制作，源代码公开在 GitHub。
 轻量独立的小组件，无需账号
 动作和表情切换
 默认 60 FPS，搭配桌面版可选 90 / 120 FPS，隐藏时自动暂停
-可选搭配 MochiPaw 桌面版，自动跟随所选游戏
+搭配 MochiPaw 桌面版，同步内置模型和帧率上限
 ```
 
 **搜索词：** 桌宠, Live2D, 猫, Game Bar, 游戏覆盖, 小组件, MochiPaw
@@ -116,7 +115,7 @@ To test:
 1. Press Win+G to open Xbox Game Bar.
 2. Open the Widgets menu and select "MochiPaw Overlay".
 3. The widget shows the MochiPaw Live2D cat with the status
-   "Preview · start MochiPaw desktop to follow games".
+   "Standalone preview".
    Move the pointer over the faint toolbar at the top of the widget to reveal
    the "Motion" and "Expression" buttons, then click them to play animations.
 4. Pin the widget and close Game Bar: the cat stays on screen. Unpin or close
@@ -125,9 +124,9 @@ Launching the app from the Start menu opens the same preview in a window.
 
 Optional companion app: the free MochiPaw desktop app
 (https://github.com/CatStack-pixe/MochiPaw/releases) can drive the widget.
-In MochiPaw, open Preferences > Cat, turn on "In-game overlay" and set
-"Overlay backend" to "Xbox Game Bar". The widget then shows the cat only while
-the selected game is in the foreground.
+In MochiPaw preferences, enable Xbox Game Bar and choose a built-in pet.
+The desktop pet moves into the visible widget once it starts rendering.
+Hide the widget to return the pet to the desktop.
 ```
 
 ## Restricted capability: runFullTrust
@@ -137,7 +136,7 @@ The package declares runFullTrust for MochiPaw.GameBarBridge.exe, a small
 full-trust process registered through windows.fullTrustProcess and started by
 the widget when Game Bar launches it. The bridge hosts a named pipe that only
 the current Windows user can open, so the optional MochiPaw desktop app can send
-overlay settings (on/off, target game window, frame-rate cap, model) to the
+overlay settings (on/off, frame-rate cap, model) to the
 widget's app service. The bridge does not access the network, inject into or
 load DLLs into other processes, hook graphics APIs, or read game memory.
 ```

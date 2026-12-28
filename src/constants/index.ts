@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT AND PolyForm-Noncommercial-1.0.0
 
 export const GITHUB_LINK = 'https://github.com/CatStack-pixe/MochiPaw'
+export const AFDIAN_LINK = 'https://ifdian.net/a/infinitycat'
 
 export const LISTEN_KEY = {
   SHOW_WINDOW: 'show-window',
@@ -26,9 +27,7 @@ export const LISTEN_KEY = {
   POMODORO_COMMAND_APPLIED: 'pomodoro-command-applied',
   POMODORO_STATE_CHANGED: 'pomodoro-state-changed',
   POMODORO_STAGE_COMPLETED: 'pomodoro-stage-completed',
-  GAME_MODE_CHANGED: 'game-mode-changed',
   OVERLAY_STATE_CHANGED: 'overlay-state-changed',
-  GAMEBAR_RENDERER_SUSPENDED: 'gamebar-renderer-suspended',
 }
 
 export const INVOKE_KEY = {
