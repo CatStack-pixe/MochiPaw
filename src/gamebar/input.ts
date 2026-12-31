@@ -29,6 +29,8 @@ function dragTarget(ratio: number) {
 
 export function validInputFrame(frame?: OverlayInputFrame) {
   if (!frame?.modelId || !frame.appearance || !frame.params || !Array.isArray(frame.layers)) return false
+  // Reject the whole snapshot so a malformed release cannot leave a parameter pressed.
+  if (typeof frame.params !== 'object' || Array.isArray(frame.params) || !Object.values(frame.params).every(Number.isFinite)) return false
   const { opacity, radius, hideOnHoverDelay, smoothing } = frame.appearance
   return [opacity, radius, hideOnHoverDelay, smoothing].every(Number.isFinite)
     && frame.layers.length <= 24 && frame.layers.every(path => typeof path === 'string')

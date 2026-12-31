@@ -35,6 +35,56 @@ export async function checkGameBar(browser, evidence) {
     await post({ type: 'set-visible', visible: true })
     assert.equal(await page.locator('button, output, .controls, #status').count(), 0)
     const appearance = { mirror: true, opacity: 75, radius: 12, hideOnHover: true, hideOnHoverDelay: 0, smoothing: 0, motionSound: false }
+    const checkInputCycle = async (modelId, phase) => {
+      const gamepad = modelId === 'gamepad'
+      const layer = gamepad ? 'right-keys/South.png' : 'left-keys/KeyA.png'
+      const params = gamepad
+        ? { CatParamStickLX: -0.8, CatParamStickShowLeftHand: 1 }
+        : { CatParamLeftHandDown: 1, ParamMouseLeftDown: 1 }
+      const released = Object.fromEntries(Object.keys(params).map(key => [key, 0]))
+      const pressed = { modelId, params, layers: [layer], appearance, hovered: false }
+      const send = frame => post({ type: 'desktop-input', frame })
+      const expectStage = async (step, key, opacity, mirrored = true) => {
+        try {
+          await page.waitForFunction(({ key, opacity, mirrored }) => {
+            const stage = document.querySelector('#stage')
+            if (!stage || stage.classList.contains('mirrored') !== mirrored
+              || getComputedStyle(stage).opacity !== opacity) return false
+            const images = stage.querySelectorAll('.pressed-key')
+            return key
+              ? images.length === 1 && images[0].naturalWidth > 0 && images[0].src.endsWith(key)
+              : images.length === 0
+          }, { key, opacity, mirrored }, { timeout: 5000 })
+        } catch (cause) {
+          throw new Error(`Game Bar ${modelId} (${phase}): ${step}`, { cause })
+        }
+      }
+
+      // Release without a reset. A disconnect must not mask a stuck highlight.
+      await send(pressed)
+      await expectStage('press', layer, '0.75')
+      await send({ ...pressed, params: released, layers: [] })
+      await expectStage('release', null, '0.75')
+
+      // The host reports hover even when the pinned widget is click-through.
+      await send({ ...pressed, hovered: true })
+      await expectStage('hover enter', layer, '0')
+      await send(pressed)
+      await expectStage('hover leave', layer, '0.75')
+
+      // Disconnect while pressed and hidden, then replay the exact same input.
+      await send({ ...pressed, hovered: true })
+      await expectStage('hover before reset', layer, '0')
+      await send({})
+      await expectStage('reset while hovered', null, '1', false)
+      await send(pressed)
+      await expectStage('first input after reset', layer, '0.75')
+      // Non-finite values become null in JSON. Check before any explicit reset.
+      const invalid = Object.fromEntries(Object.keys(params).map(key => [key, null]))
+      await send({ ...pressed, params: invalid })
+      await expectStage('invalid parameter reset', null, '1', false)
+    }
+
     for (const [modelId, targetFPS] of [['standard', 60], ['keyboard', 90], ['gamepad', 120]]) {
       await post({ type: 'set-overlay-fps', targetFPS })
       await post({ type: 'set-model', modelId })
@@ -69,6 +119,7 @@ export async function checkGameBar(browser, evidence) {
       await post({ type: 'desktop-input', frame: {} })
       await page.waitForFunction(() => !document.querySelector('.pressed-key, .mirrored')
         && getComputedStyle(document.querySelector('#stage')).opacity === '1')
+      await checkInputCycle(modelId, 'preset')
     }
     await post({ type: 'set-visible', visible: false })
     const count = await page.evaluate(() => window.widgetEvents.length)
@@ -76,6 +127,7 @@ export async function checkGameBar(browser, evidence) {
     assert.equal(await page.evaluate(() => window.widgetEvents.length), count)
     await post({ type: 'set-visible', visible: true })
     await page.waitForFunction(n => window.widgetEvents.slice(n).some(e => e.type === 'render-heartbeat'), count)
+    await checkInputCycle('gamepad', 'resume')
     await page.evaluate(() => {
       const canvas = document.querySelector('#pet')
       const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
@@ -103,6 +155,7 @@ export async function checkGameBar(browser, evidence) {
       return events.some(e => e.type === 'render-heartbeat' && e.modelId === 'gamepad' && e.frames > 0)
         && events.some(e => e.type === 'fps-stat' && e.targetFPS === 120)
     })
+    await checkInputCycle('gamepad', 'WebGL recovery')
     assert.deepEqual(errors, [])
     console.log('Game Bar passed for all three presets, pause/resume and WebGL recovery')
   } finally {
