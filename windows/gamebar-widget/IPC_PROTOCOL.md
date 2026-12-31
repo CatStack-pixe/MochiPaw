@@ -24,6 +24,23 @@ window fields are ignored on input and returned with neutral defaults.
 Only `rendering: true` confirms that a visible Game Bar widget has produced
 frames for the requested model within the last two seconds. Preview frames
 never count. Pinning can keep the widget visible when Game Bar closes.
+While rendering, the reply can include `widget_bounds` as a JSON string
+containing integer `x`, `y`, `width` and `height` in physical screen pixels.
+The widget reads its own bounds on the UI thread and stores them only in
+memory. The desktop computes hover and look direction locally. No global
+pointer coordinates are sent to the widget.
+
+Both `get-overlay-state` and `set-overlay-state` may include `input_frame`,
+a JSON object encoded as a string (maximum 8 KiB UTF-8). Its `modelId` must
+match the preset currently rendering. Invalid or stale input is ignored
+without rejecting a valid state request. Input never enters local settings
+or the reply and cannot renew the desktop session by itself.
+
+The app service raises an in-process event after releasing the settings lock.
+The page keeps only the latest pending frame and checks visibility and the
+rendering lease again on the UI thread. It passes the parsed object to
+WebView2 as `{ "type": "desktop-input", "frame": { ... } }`. An empty frame
+object resets the model when the widget stops rendering the desktop pet.
 
 The desktop refreshes the full state at least every two seconds
 while connected. Only valid session and state writes extend the five-second

@@ -42,7 +42,7 @@ export function useMicrophone(
     if (payload === 'stop') return mic.stop()
     if (payload !== 'start' && (!payload || typeof payload !== 'object' || !Number.isInteger(payload.select))) return
     if (!visible.value) return mic.stop('hidden')
-    if (!live2d.getParameterValueRange('ParamMouthOpenY') && !live2d.getParameterValueRange('ParamMouthForm')) return mic.stop('noModel')
+    if (!live2d.overlayInput && !live2d.getParameterValueRange('ParamMouthOpenY') && !live2d.getParameterValueRange('ParamMouthForm')) return mic.stop('noModel')
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') return mic.stop('unsupported')
     void mic.start(payload === 'start' ? undefined : payload.select)
   })

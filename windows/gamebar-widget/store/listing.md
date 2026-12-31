@@ -48,7 +48,7 @@ you play.
 
 - Lightweight and standalone. Install it and it works; no account or other
   software is required.
-- Live2D cat with motion and expression buttons.
+- Live2D cat that reacts to input when paired with MochiPaw desktop.
 - Renders at up to 60 FPS (90 or 120 FPS with the desktop app) and pauses
   whenever Game Bar hides the widget.
 - No game-process injection, DLL loading, graphics hooks, or game-memory
@@ -64,7 +64,7 @@ MochiPaw is made by CatStack. The source code is available on GitHub.
 Live2D cat that lives in Xbox Game Bar
 Pin it over windowed, borderless, and fullscreen games
 Lightweight standalone widget, no account required
-Motion and expression controls
+Live input animation with the desktop app
 Up to 60 FPS, or 90 / 120 FPS with the desktop app; paused while hidden
 Sync a built-in model and frame-rate cap with the optional desktop app
 ```
@@ -84,7 +84,7 @@ MochiPaw 把它的 Live2D 猫咪带进了 Xbox Game Bar。按 Win+G，打开小�
 添加 MochiPaw Overlay 并固定，玩游戏时猫咪就会一直陪在屏幕上。
 
 - 轻量独立：安装即可使用，不需要账号，也不需要其他软件。
-- Live2D 猫咪，可以点按钮切换动作和表情。
+- 搭配桌面版后，Live2D 猫咪会跟随你的输入做出动作。
 - 默认最高 60 FPS（搭配桌面版可选 90 / 120 FPS）；Game Bar 隐藏小组件时自动暂停渲染。
 - 不注入游戏进程，不加载 DLL，不挂钩图形接口，不读取游戏内存。
 - 搭配免费的 MochiPaw 桌面版，可以同步内置模型和帧率上限。
@@ -98,7 +98,7 @@ MochiPaw 由 CatStack 制作，源代码公开在 GitHub。
 住在 Xbox Game Bar 里的 Live2D 猫咪
 可固定显示在窗口化、无边框和全屏游戏上
 轻量独立的小组件，无需账号
-动作和表情切换
+搭配桌面版实时响应输入
 默认 60 FPS，搭配桌面版可选 90 / 120 FPS，隐藏时自动暂停
 搭配 MochiPaw 桌面版，同步内置模型和帧率上限
 ```
@@ -114,10 +114,8 @@ sign-in, or additional software.
 To test:
 1. Press Win+G to open Xbox Game Bar.
 2. Open the Widgets menu and select "MochiPaw Overlay".
-3. The widget shows the MochiPaw Live2D cat with the status
-   "Standalone preview".
-   Move the pointer over the faint toolbar at the top of the widget to reveal
-   the "Motion" and "Expression" buttons, then click them to play animations.
+3. The widget shows the MochiPaw Live2D cat and its background without
+   a toolbar or status text.
 4. Pin the widget and close Game Bar: the cat stays on screen. Unpin or close
    the widget to remove it.
 Launching the app from the Start menu opens the same preview in a window.
@@ -136,7 +134,7 @@ The package declares runFullTrust for MochiPaw.GameBarBridge.exe, a small
 full-trust process registered through windows.fullTrustProcess and started by
 the widget when Game Bar launches it. The bridge hosts a named pipe that only
 the current Windows user can open, so the optional MochiPaw desktop app can send
-overlay settings (on/off, frame-rate cap, model) to the
-widget's app service. The bridge does not access the network, inject into or
+overlay settings (on/off, frame-rate cap, model) and live animation updates
+to the widget's app service. The bridge does not access the network, inject into or
 load DLLs into other processes, hook graphics APIs, or read game memory.
 ```

@@ -4,9 +4,15 @@
 import JSON5 from 'json5'
 import { Application } from 'pixi.js'
 
-import { CubismSetting, Live2DSprite, Priority } from '@/vendor/easy-live2d'
+import type { OverlayInputFrame } from '@/utils/overlayInput'
 
+import { Config, CubismSetting, Live2DSprite } from '@/vendor/easy-live2d'
+
+import { createDesktopInput, validInputFrame } from './input'
 import './style.css'
+
+Config.MouseFollow = false
+Config.MotionSound = false
 
 type ModelId = 'standard' | 'keyboard' | 'gamepad'
 type TargetFPS = 60 | 90 | 120
@@ -26,9 +32,6 @@ const root = document.querySelector<HTMLElement>('#app')!
 const stage = document.querySelector<HTMLElement>('#stage')!
 const background = document.querySelector<HTMLImageElement>('#background')!
 const canvas = document.querySelector<HTMLCanvasElement>('#pet')!
-const status = document.querySelector<HTMLOutputElement>('#status')!
-const motionButton = document.querySelector<HTMLButtonElement>('#motion')!
-const expressionButton = document.querySelector<HTMLButtonElement>('#expression')!
 const app = new Application()
 const contextEvents = new AbortController()
 
@@ -41,8 +44,8 @@ let loadGeneration = 0
 let modelId: ModelId = 'standard'
 let targetFPS: TargetFPS = 60
 let overlayVisible = false
-let motionIndex = 0
-let expressionIndex = 0
+let input: ReturnType<typeof createDesktopInput> | undefined
+let latestFrame: OverlayInputFrame | undefined
 let resizeObserver: ResizeObserver | undefined
 let sampledFrames = 0
 let sampleStartedAt = 0
@@ -54,20 +57,20 @@ interface WidgetHostMessage {
   targetFPS?: number
   modelId?: string
   visible?: boolean
-  controlsVisible?: boolean
+  frame?: OverlayInputFrame
 }
 
 function handleWidgetHostMessage(message: WidgetHostMessage) {
-  if (contextLost) return
+  if (contextLost || !message) return
   if (message.type === 'set-overlay-fps' && [60, 90, 120].includes(message.targetFPS ?? -1)) {
     targetFPS = message.targetFPS as TargetFPS
     app.ticker.maxFPS = targetFPS
-    setStatus(`${modelId} · 0 / ${targetFPS} FPS`)
   } else if (
     message.type === 'set-model'
     && ['standard', 'keyboard', 'gamepad'].includes(message.modelId ?? '')
     && message.modelId !== modelId
   ) {
+    latestFrame = undefined
     modelId = message.modelId as ModelId
     void loadModel(modelId)
   } else if (message.type === 'set-visible') {
@@ -78,14 +81,12 @@ function handleWidgetHostMessage(message: WidgetHostMessage) {
     heartbeatStartedAt = sampleStartedAt
     if (overlayVisible) app.start()
     else app.stop()
-  } else if (message.type === 'set-controls-visible') {
-    const controls = document.querySelector<HTMLElement>('.controls')
-    if (controls) controls.hidden = message.controlsVisible === false
+  } else if (message.type === 'desktop-input') {
+    const frame = message.frame
+    if (frame?.modelId && frame.modelId !== modelId) return
+    latestFrame = validInputFrame(frame) ? frame : undefined
+    input?.update(latestFrame)
   }
-}
-
-function setStatus(message: string) {
-  status.value = message
 }
 
 function getModelBaseUrl(modelId: ModelId) {
@@ -133,6 +134,8 @@ function showBackground(modelBaseUrl: URL | undefined) {
 
 async function loadModel(modelId: ModelId) {
   const generation = ++loadGeneration
+  input?.update()
+  input = undefined
   const previous = sprite
   sprite = undefined
   modelReady = false
@@ -143,7 +146,6 @@ async function loadModel(modelId: ModelId) {
     app.stage.removeChild(previous)
     previous.destroy()
   }
-  setStatus(`Loading ${modelId} model…`)
 
   const modelBaseUrl = getModelBaseUrl(modelId)
   const modelJsonUrl = new URL('cat.model3.json', modelBaseUrl)
@@ -166,8 +168,8 @@ async function loadModel(modelId: ModelId) {
       return
     }
 
-    motionIndex = 0
-    expressionIndex = 0
+    input = createDesktopInput(stage, nextSprite, modelBaseUrl)
+    input.update(latestFrame)
     const canvasSize = nextSprite.getModelCanvasSize()
     modelSize = {
       width: nextSprite.width || canvasSize?.width || 1,
@@ -179,14 +181,12 @@ async function loadModel(modelId: ModelId) {
     sendToWidgetHost({ type: 'model-ready', modelId })
     if (overlayVisible) app.start()
     else app.stop()
-    setStatus(`${modelId} · 0 / ${targetFPS} FPS`)
-  } catch (error) {
+  } catch {
     if (generation !== loadGeneration) return
     modelReady = false
     app.stop()
     showBackground(undefined)
     sendToWidgetHost({ type: 'model-failed', modelId })
-    setStatus(`Live2D load failed: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -202,7 +202,8 @@ async function initialize() {
   app.ticker.maxFPS = targetFPS
   sampleStartedAt = performance.now()
   heartbeatStartedAt = sampleStartedAt
-  app.ticker.add(() => {
+  app.ticker.add((ticker) => {
+    input?.tick(ticker.deltaMS)
     sampledFrames += 1
     const now = performance.now()
     if (overlayVisible && modelReady && sprite) {
@@ -227,32 +228,11 @@ async function initialize() {
     const actualFPS = Math.round(sampledFrames * 1000 / elapsed)
     sampledFrames = 0
     sampleStartedAt = now
-    if (sprite) setStatus(`${modelId} · ${actualFPS} / ${targetFPS} FPS`)
     sendToWidgetHost({ type: 'fps-stat', actualFPS, targetFPS })
   })
   resizeObserver = new ResizeObserver(fitModel)
   // The canvas now takes its size from the stage, so watch the widget area instead.
   resizeObserver.observe(root)
-
-  motionButton.addEventListener('click', () => {
-    const current = sprite
-    if (!current) return
-    const motions = current.getMotions()
-    if (!motions.length) return
-    const motion = motions[motionIndex++ % motions.length]
-    void current.startMotion({
-      group: motion.group,
-      no: motion.no,
-      priority: Priority.Normal,
-    })
-  })
-  expressionButton.addEventListener('click', () => {
-    const current = sprite
-    if (!current) return
-    const expressions = current.getExpressions()
-    if (!expressions.length) return
-    current.setExpression({ index: expressionIndex++ % expressions.length })
-  })
 
   window.chrome?.webview?.addEventListener('message', (event: MessageEvent<unknown>) => {
     handleWidgetHostMessage(event.data as WidgetHostMessage)
@@ -305,8 +285,7 @@ window.addEventListener('beforeunload', () => {
   app.destroy({ removeView: false }, { children: true })
 })
 
-void initialize().catch((error: unknown) => {
+void initialize().catch(() => {
   modelReady = false
   sendToWidgetHost({ type: 'render-failed', modelId })
-  setStatus(`Overlay initialization failed: ${error instanceof Error ? error.message : String(error)}`)
 })

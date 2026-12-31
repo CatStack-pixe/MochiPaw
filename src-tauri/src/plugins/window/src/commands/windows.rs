@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 use futures_channel::oneshot;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, WebviewWindow, command, webview::PlatformWebview,
@@ -28,12 +29,73 @@ static OVERLAY_SESSION_STATE: tauri::async_runtime::Mutex<Option<OverlaySession>
     tauri::async_runtime::Mutex::const_new(None);
 const GAMEBAR_PIPE: &str = r"\\.\pipe\MochiPaw.GameBarOverlay";
 const GAMEBAR_IPC_TIMEOUT: Duration = Duration::from_secs(2);
+const GAMEBAR_HEARTBEAT: Duration = Duration::from_secs(2);
+const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(250);
+const INPUT_POLL_INTERVAL: Duration = Duration::from_micros(1_000_000 / 30);
+const MAX_INPUT_BYTES: usize = 8 * 1024;
+
+// Input must never queue behind pipe I/O. Keep only the latest complete snapshot.
+static OVERLAY_INPUT: Mutex<Option<String>> = Mutex::new(None);
+
+fn validate_input_frame(frame: &str) -> Result<(), String> {
+    if frame.len() > MAX_INPUT_BYTES {
+        return Err("Game Bar input frame too large".into());
+    }
+    if !frame.is_empty()
+        && !matches!(
+            serde_json::from_str(frame),
+            Ok(serde_json::Value::Object(_))
+        )
+    {
+        return Err("Game Bar input frame must be a JSON object".into());
+    }
+    Ok(())
+}
+
+#[command]
+pub fn set_overlay_input<R: Runtime>(
+    window: WebviewWindow<R>,
+    frame: String,
+) -> Result<(), String> {
+    if window.label() != MAIN_WINDOW_LABEL {
+        return Err("Only the main window can update Game Bar input".into());
+    }
+    validate_input_frame(&frame)?;
+    *OVERLAY_INPUT.lock().unwrap() = (!frame.is_empty()).then_some(frame);
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+struct WidgetBounds {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+fn parse_widget_bounds(snapshot: &serde_json::Value) -> Option<WidgetBounds> {
+    let json = snapshot.get("widget_bounds")?.as_str()?;
+    // Serde can also deserialize structs from positional arrays. Only accept
+    // the named rectangle, and allow monitors left of or above the primary.
+    if !json.trim_start().starts_with('{') {
+        return None;
+    }
+    let bounds: WidgetBounds = serde_json::from_str(json).ok()?;
+    if bounds.width <= 0 || bounds.height <= 0 {
+        return None;
+    }
+    bounds.x.checked_add(bounds.width)?;
+    bounds.y.checked_add(bounds.height)?;
+    Some(bounds)
+}
 
 struct OverlaySession {
+    // Ephemeral geometry is for the main WebView only, never the settings snapshot.
+    widget_bounds: Option<WidgetBounds>,
     config: OverlaySessionConfig,
     snapshot: OverlayWindowState,
     poller: Option<tauri::async_runtime::JoinHandle<()>>,
-    last_sent: Option<(serde_json::Value, Instant)>,
+    last_sent: Option<(OverlaySessionConfig, Instant)>,
     // Some means the widget owns rendering. The bool records whether to show
     // the desktop again, including explicit show/hide requests during handoff.
     restore_visible: Option<bool>,
@@ -56,11 +118,15 @@ pub async fn set_overlay_session<R: Runtime>(
     let snapshot = if config.enabled {
         let current = session.get_or_insert_with(|| OverlaySession {
             config: config.clone(),
+            widget_bounds: None,
             last_sent: None,
             restore_visible: None,
             snapshot: Default::default(),
             poller: None,
         });
+        if current.config.model_id != config.model_id {
+            *OVERLAY_INPUT.lock().unwrap() = None;
+        }
         current.config = config;
         if current.poller.is_none() {
             current.poller = Some(tauri::async_runtime::spawn(monitor_widget(
@@ -69,6 +135,7 @@ pub async fn set_overlay_session<R: Runtime>(
         }
         current.poll(&app_handle).await?
     } else {
+        *OVERLAY_INPUT.lock().unwrap() = None;
         if let Some(previous) = session.as_mut() {
             previous.config = config;
             previous.set_handoff(&app_handle, false)?;
@@ -88,18 +155,40 @@ pub async fn set_overlay_session<R: Runtime>(
 // A hidden WebView can suspend JS timers. Keep the heartbeat and window
 // restoration on the native runtime, even when no settings page is open.
 async fn monitor_widget<R: Runtime>(app: AppHandle<R>) {
+    let mut delay = IDLE_POLL_INTERVAL;
     loop {
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        tokio::time::sleep(delay).await;
         let mut session = OVERLAY_SESSION_STATE.lock().await;
         let Some(current) = session.as_mut() else {
             return;
         };
+        let started = Instant::now();
         let previous = current.snapshot.clone();
-        if let Ok(snapshot) = current.poll(&app).await
-            && snapshot != previous
-        {
-            let _ = app.emit(OVERLAY_STATE_CHANGED_EVENT, snapshot);
-        }
+        let rendering = match current.poll(&app).await {
+            Ok(snapshot) => {
+                let rendering = snapshot.gamebar_rendering;
+                if snapshot != previous {
+                    let _ = app.emit(OVERLAY_STATE_CHANGED_EVENT, snapshot);
+                }
+                rendering
+            }
+            Err(_) => false,
+        };
+        delay = if rendering {
+            // The hidden main WebView cannot rely on requestAnimationFrame. Give it
+            // the time between polls to sample and publish the next input snapshot.
+            let _ = app.emit_to(
+                MAIN_WINDOW_LABEL,
+                "overlay-input-tick",
+                current.widget_bounds,
+            );
+            // Account for IPC latency while allowing the single-use pipe to reopen.
+            INPUT_POLL_INTERVAL
+                .saturating_sub(started.elapsed())
+                .max(Duration::from_millis(5))
+        } else {
+            IDLE_POLL_INTERVAL
+        };
     }
 }
 
@@ -149,6 +238,8 @@ impl OverlaySession {
             .get_webview_window(MAIN_WINDOW_LABEL)
             .ok_or("Main window unavailable")?;
         let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        // Never replay a previous handoff's input on reconnect.
+        *OVERLAY_INPUT.lock().unwrap() = None;
         if rendering {
             let was_visible = unsafe { ShowWindow(hwnd, SW_HIDE).as_bool() };
             if unsafe { IsWindowVisible(hwnd).as_bool() } {
@@ -188,16 +279,32 @@ impl OverlaySession {
         Some(self.active() && snapshot["rendering"] == true)
     }
 
-    async fn send_gamebar_state(&mut self) -> Result<bool, String> {
-        // Query between heartbeats. A disconnect or a restarted bridge forces a full resend.
-        let state = self.state_message();
-        let unchanged = self
+    fn request_message(&self, frame: Option<String>) -> (serde_json::Value, bool) {
+        // Compare configuration only. Changing input must not cause settings writes.
+        let send_state = self
             .last_sent
             .as_ref()
-            .is_some_and(|(last, sent)| *last == state && sent.elapsed() < Duration::from_secs(2));
-        let query = serde_json::json!({"protocol_version": 1, "type": "get-overlay-state"});
-        let message = if unchanged { &query } else { &state };
-        let snapshot = match gamebar_request(GAMEBAR_PIPE, message, GAMEBAR_IPC_TIMEOUT).await {
+            .is_none_or(|(last, sent)| *last != self.config || sent.elapsed() >= GAMEBAR_HEARTBEAT);
+        let mut message = if send_state {
+            self.state_message()
+        } else {
+            serde_json::json!({"protocol_version": 1, "type": "get-overlay-state"})
+        };
+        if self.active()
+            && self.snapshot.gamebar_rendering
+            && self.config.model_id == self.snapshot.model_id
+            && let Some(frame) = frame
+        {
+            message["input_frame"] = frame.into();
+        }
+        (message, send_state)
+    }
+
+    async fn send_gamebar_state(&mut self) -> Result<bool, String> {
+        self.widget_bounds = None;
+        let frame = OVERLAY_INPUT.lock().unwrap().clone();
+        let (message, send_state) = self.request_message(frame);
+        let snapshot = match gamebar_request(GAMEBAR_PIPE, &message, GAMEBAR_IPC_TIMEOUT).await {
             Ok(response) => response,
             Err(error) => {
                 self.last_sent = None;
@@ -208,8 +315,11 @@ impl OverlaySession {
             self.last_sent = None;
             return Ok(false);
         };
-        if !unchanged {
-            self.last_sent = Some((state, Instant::now()));
+        if rendering {
+            self.widget_bounds = parse_widget_bounds(&snapshot);
+        }
+        if send_state {
+            self.last_sent = Some((self.config.clone(), Instant::now()));
         }
         Ok(rendering)
     }
@@ -405,6 +515,7 @@ mod tests {
 
     fn enabled_session() -> OverlaySession {
         OverlaySession {
+            widget_bounds: None,
             config: OverlaySessionConfig {
                 enabled: true,
                 visible: true,
@@ -443,6 +554,89 @@ mod tests {
         session.config.model_id = Some("keyboard".into());
         session.config.enabled = false;
         assert!(!session.active());
+    }
+
+    #[test]
+    fn tick_payload_is_a_valid_physical_rectangle_or_null() {
+        use super::parse_widget_bounds;
+        use serde_json::json;
+
+        let rect = json!({"x": -123, "y": -200, "width": 900, "height": 900});
+        let reply = json!({"widget_bounds": rect.to_string()});
+        assert_eq!(
+            serde_json::to_value(parse_widget_bounds(&reply)).unwrap(),
+            rect
+        );
+        for invalid in [
+            json!({}),
+            json!({"widget_bounds": rect}),
+            json!({"widget_bounds": "bad json"}),
+            json!({"widget_bounds": "[0,0,1,1]"}),
+            json!({"widget_bounds": r#"{"x":0,"width":20,"height":20}"#}),
+            json!({"widget_bounds": r#"{"x":0,"y":0,"width":0,"height":10}"#}),
+            json!({"widget_bounds": r#"{"x":0,"y":0,"width":1,"height":-1}"#}),
+            json!({"widget_bounds": r#"{"x":2147483647,"y":0,"width":1,"height":1}"#}),
+        ] {
+            assert!(parse_widget_bounds(&invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn input_is_a_bounded_json_object_or_an_explicit_reset() {
+        use super::{MAX_INPUT_BYTES, validate_input_frame};
+        assert!(validate_input_frame("").is_ok());
+        assert!(validate_input_frame(r#"{"x":0.5,"y":0.2}"#).is_ok());
+        for invalid in ["null", "[]", "true", "not json", "{"] {
+            assert!(validate_input_frame(invalid).is_err());
+        }
+        let oversized = format!(r#"{{"value":"{}"}}"#, "x".repeat(MAX_INPUT_BYTES));
+        assert!(validate_input_frame(&oversized).is_err());
+    }
+
+    #[test]
+    fn latest_input_rides_queries_and_heartbeats_without_rewriting_configuration() {
+        use super::{GAMEBAR_HEARTBEAT, Instant};
+        let mut session = enabled_session();
+        let first = r#"{"x":1}"#;
+        let latest = r#"{"x":2}"#;
+        let (pending, send_state) = session.request_message(Some(first.into()));
+        assert!(send_state);
+        assert!(pending.get("input_frame").is_none());
+
+        session.snapshot.gamebar_rendering = true;
+        session.snapshot.model_id = session.config.model_id.clone();
+        session.last_sent = Some((session.config.clone(), Instant::now()));
+        for frame in [first, latest, latest] {
+            let (query, send_state) = session.request_message(Some(frame.into()));
+            assert!(!send_state);
+            assert_eq!(query["type"], "get-overlay-state");
+            assert_eq!(query["input_frame"], frame);
+        }
+
+        session.last_sent = Some((session.config.clone(), Instant::now() - GAMEBAR_HEARTBEAT));
+        let (heartbeat, send_state) = session.request_message(Some(latest.into()));
+        assert!(send_state);
+        assert_eq!(heartbeat["type"], "set-overlay-state");
+        assert_eq!(heartbeat["input_frame"], latest);
+        assert!(session.request_message(None).0.get("input_frame").is_none());
+
+        session.config.visible = false;
+        assert!(
+            session
+                .request_message(Some(latest.into()))
+                .0
+                .get("input_frame")
+                .is_none()
+        );
+        session.config.visible = true;
+        session.config.model_id = Some("keyboard".into());
+        assert!(
+            session
+                .request_message(Some(latest.into()))
+                .0
+                .get("input_frame")
+                .is_none()
+        );
     }
 
     #[test]

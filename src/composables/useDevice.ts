@@ -7,6 +7,7 @@ import type { Ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { PhysicalPosition } from '@tauri-apps/api/dpi'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { cursorPosition } from '@tauri-apps/api/window'
 import { isNil } from 'es-toolkit'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
@@ -43,6 +44,7 @@ export interface DeviceListenerOptions {
 
 export interface UseDeviceOptions extends ModelRuntimeOptions {
   listeners?: Readonly<Ref<DeviceListenerOptions>>
+  overlayActive?: Readonly<Ref<boolean>>
   enableWindowHover?: boolean
   listen?: boolean
   onInputEvent?: (event: DeviceInputEvent) => void
@@ -58,6 +60,8 @@ export function useDevice(options: UseDeviceOptions = {}) {
   const appStore = useAppStore()
   const catStore = useCatStore()
   const latestCursorPoint = ref<CursorPoint>()
+  const mouseButtons = new Set<string>()
+  let overlayPoint: CursorPoint | undefined
   const smoothedCursorPoint = ref<CursorPoint>()
   const relativeMouseMove = ref<RelativeMouseMove>()
   const scaleFactor = ref(1)
@@ -275,6 +279,7 @@ export function useDevice(options: UseDeviceOptions = {}) {
   watch(() => listeners.value.mouse, (mouseEnabled) => {
     if (mouseEnabled) return
 
+    mouseButtons.clear()
     handleMouseChange('Left', false)
     handleMouseChange('Right', false)
   }, { immediate: true })
@@ -334,7 +339,17 @@ export function useDevice(options: UseDeviceOptions = {}) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let wasInWindow = false
 
-    return (x: number, y: number) => {
+    return (x?: number, y?: number) => {
+      if (x === undefined || y === undefined) {
+        clearTimeout(timer)
+        timer = undefined
+        if (wasInWindow) {
+          wasInWindow = false
+          document.body.style.setProperty('opacity', 'unset')
+          void updateMainWindowPassThrough(catStore.window.passThrough)
+        }
+        return
+      }
       const { x: winX, y: winY, width, height } = appStore.windowState[WINDOW_LABEL.MAIN] ?? {}
 
       if (isNil(winX) || isNil(winY) || isNil(width) || isNil(height)) return
@@ -377,7 +392,7 @@ export function useDevice(options: UseDeviceOptions = {}) {
       void handleMouseMove(physicalCursorPoint, windowBounds)
     }
 
-    if (!options.enableWindowHover || !catStore.window.hideOnHover) return
+    if (options.overlayActive?.value || !options.enableWindowHover || !catStore.window.hideOnHover) return
 
     onHideOnHover(x, y)
   }
@@ -425,6 +440,7 @@ export function useDevice(options: UseDeviceOptions = {}) {
     for (const timer of releaseTimers.values()) clearTimeout(timer)
     releaseTimers.clear()
     for (const key of Object.keys(modelStore.activeKeys)) handleRelease(key)
+    mouseButtons.clear()
     handleMouseChange('Left', false)
     handleMouseChange('Right', false)
   }
@@ -479,18 +495,21 @@ export function useDevice(options: UseDeviceOptions = {}) {
       case 'MousePress':
         if (!listeners.value.mouse) return
         reportRuntimeUsed()
+        mouseButtons.add(value)
         return handleMouseChange(value)
       case 'MouseRelease':
         if (!listeners.value.mouse) return
+        mouseButtons.delete(value)
         return handleMouseChange(value, false)
       case 'MouseMove':
         if (!listeners.value.mouse) return
         latestCursorPoint.value = value
-        return scheduleCursorSmoothing()
+        if (!options.overlayActive?.value) scheduleCursorSmoothing()
+        return
       case 'MouseRelativeMove':
         if (!listeners.value.mouse) return
         relativeMouseMove.value = mergeRelativeMouseMovement(relativeMouseMove.value, value)
-        return scheduleRelativeMouseMove()
+        if (!options.overlayActive?.value) scheduleRelativeMouseMove()
     }
   }
 
@@ -501,7 +520,46 @@ export function useDevice(options: UseDeviceOptions = {}) {
     })
   }
 
+  // A hidden WebView cannot rely on animation frames. The widget interpolates
+  // the latest target at its own refresh rate.
+  if (options.overlayActive) {
+    watch(options.overlayActive, (active) => {
+      stopCursorSmoothing()
+      overlayPoint = undefined
+      if (!active) {
+        void cursorPosition().then(({ x, y }) => {
+          if (!options.overlayActive?.value && options.enableWindowHover && catStore.window.hideOnHover) onHideOnHover(x, y)
+        }).catch(() => {})
+        return
+      }
+      onHideOnHover()
+      for (const key of mouseButtons) handleMouseChange(key)
+      void cursorPosition().then((position) => {
+        if (options.overlayActive?.value && !overlayPoint) overlayPoint = position
+      }).catch(() => {})
+    })
+  }
+
+  async function flushOverlayCursor(bounds: CursorBounds | null) {
+    if (catStore.model.ignoreMouse || !listeners.value.mouse) return false
+    const relative = relativeMouseMove.value
+    if (latestCursorPoint.value) overlayPoint = latestCursorPoint.value
+    latestCursorPoint.value = undefined
+    relativeMouseMove.value = undefined
+    if (relative) {
+      overlayPoint = undefined
+      handleRelativeMouseMove(relative.dx, relative.dy)
+      return false
+    }
+    if (!overlayPoint) return false
+    const { x, y } = overlayPoint
+    await handleMouseMove(new PhysicalPosition(x, y), bounds ?? windowBounds)
+    return Boolean(bounds && inBetween(x, bounds.x, bounds.x + bounds.width)
+      && inBetween(y, bounds.y, bounds.y + bounds.height))
+  }
+
   return {
+    flushOverlayCursor,
     handleInputEvent,
     resetInputState,
     startListening,

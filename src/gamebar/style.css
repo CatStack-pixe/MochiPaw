@@ -32,8 +32,11 @@ body,
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  overflow: hidden;
+  transition: opacity 300ms ease;
 }
 
+.pressed-key,
 #background,
 #pet {
   position: absolute;
@@ -42,6 +45,7 @@ body,
   height: 100%;
 }
 
+.pressed-key,
 #background {
   object-fit: cover;
   pointer-events: none;
@@ -52,49 +56,12 @@ body,
   display: none;
 }
 
-.controls {
-  position: absolute;
-  inset: 12px 12px auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 10px;
-  background: rgb(16 18 24 / 82%);
-  opacity: 0.18;
-  transition: opacity 120ms ease;
+#stage.mirrored {
+  transform: translate(-50%, -50%) scaleX(-1);
 }
 
-.controls:hover,
-.controls:focus-within {
-  opacity: 1;
-}
-
-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-}
-
-button {
-  min-height: 28px;
-  padding: 3px 8px;
-  border: 1px solid rgb(255 255 255 / 24%);
-  border-radius: 6px;
-  background: #252832;
-  color: inherit;
-}
-
-button:hover {
-  background: #343846;
-}
-
-output {
-  position: absolute;
-  inset: auto auto 12px 12px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: rgb(16 18 24 / 72%);
-  font-size: 11px;
+#stage.hide-on-hover.desktop-hover,
+#stage.hide-on-hover:hover {
+  opacity: 0 !important;
+  transition-delay: var(--hover-delay, 0s);
 }

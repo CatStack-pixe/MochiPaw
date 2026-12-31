@@ -8,24 +8,5 @@
     <controls:WebView2
       x:Name="Live2DView"
       Visibility="Collapsed" />
-    <Border
-      HorizontalAlignment="Right"
-      VerticalAlignment="Bottom"
-      Margin="8"
-      Padding="6,3"
-      Background="#66000000"
-      CornerRadius="6">
-      <StackPanel>
-        <TextBlock
-          x:Name="StatusText"
-          Text="Starting MochiPaw overlay"
-          FontSize="11" />
-        <TextBlock
-          x:Name="TargetText"
-          Text=""
-          FontSize="10"
-          Opacity="0.75" />
-      </StackPanel>
-    </Border>
   </Grid>
 </Page>
